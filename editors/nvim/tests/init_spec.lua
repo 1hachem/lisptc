@@ -55,7 +55,8 @@ describe("lisptc.init", function()
 			"node",
 			"--no-warnings",
 			"--experimental-transform-types",
-			vim.fn.expand("~/lisptc/packages/repl/src/cli.ts"),
+			vim.fn.expand("~/lisptc/apps/cli/src/main.ts"),
+			"repl",
 			"--kill",
 			"lisptc",
 		})
