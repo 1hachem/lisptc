@@ -1,5 +1,5 @@
-import { formSpans } from "@repo/shared/lisp-forms";
-import { looksLikeParenthesizedProse } from "@repo/shared/lisp-prose";
+import { formSpans } from "./lisp-forms.ts";
+import { looksLikeParenthesizedProse } from "./lisp-prose.ts";
 
 export function quietly(text: string): string {
 	let out = text;

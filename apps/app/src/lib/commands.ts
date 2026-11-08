@@ -1,3 +1,4 @@
+import { type Command, canonicalCommand } from "@repo/shared/commands";
 import { type ThemeScheme, themes } from "@repo/ui";
 import { useCallback } from "react";
 import { useAppearance } from "./appearance.tsx";
@@ -10,15 +11,6 @@ import { requestPanel, requestPanelOps } from "./panel-requests.ts";
 import { schemeVariant } from "./theme-uses.ts";
 import { transcript } from "./transcript.ts";
 import { useUI } from "./ui.tsx";
-
-export interface Command {
-	name: string;
-	desc: string;
-	hint?: string;
-	desktopOnly?: boolean;
-	takesArgument?: boolean;
-	aliases?: string[];
-}
 
 export const commands: Command[] = [
 	{
@@ -60,23 +52,6 @@ const PREFERENCES: PanelContent = {
 	page: "preferences",
 	title: "preferences",
 };
-
-export function matchesCommand(command: Command, typed: string): boolean {
-	const query = typed.toLowerCase();
-	return [command.name, ...(command.aliases ?? [])].some((name) =>
-		name.slice(1).startsWith(query),
-	);
-}
-
-export function canonicalCommand(typed: string): string {
-	const name = typed.toLowerCase();
-	return (
-		commands.find(
-			(command) =>
-				command.name === name || command.aliases?.includes(name) === true,
-		)?.name ?? name
-	);
-}
 
 async function copyConversation(text: string): Promise<string> {
 	if (!text) return "nothing to copy";
@@ -141,7 +116,7 @@ export function useCommandRunner() {
 				"/dark": () => switchScheme("dark"),
 				"/light": () => switchScheme("light"),
 			};
-			return (await actions[canonicalCommand(name)]?.()) ?? null;
+			return (await actions[canonicalCommand(commands, name)]?.()) ?? null;
 		},
 		[
 			toggleLeft,

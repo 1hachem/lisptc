@@ -8,8 +8,9 @@ vi.mock("../src/lib/model-picker.tsx", () => ({}));
 vi.mock("../src/lib/transcript.ts", () => ({}));
 vi.mock("../src/lib/ui.tsx", () => ({}));
 
-const { canonicalCommand, commands, matchesCommand } = await import(
-	"../src/lib/commands.ts"
+const { commands } = await import("../src/lib/commands.ts");
+const { canonicalCommand, matchesCommand } = await import(
+	"@repo/shared/commands"
 );
 
 const typing = (query: string) =>
@@ -39,14 +40,14 @@ describe("the command list", () => {
 
 describe("canonicalCommand", () => {
 	it("runs an alias as the command it stands for", () => {
-		expect(canonicalCommand("/panel")).toBe("/right");
-		expect(canonicalCommand("/RIGHT")).toBe("/right");
-		expect(canonicalCommand("/left")).toBe("/sidebar");
-		expect(canonicalCommand("/clear")).toBe("/new");
+		expect(canonicalCommand(commands, "/panel")).toBe("/right");
+		expect(canonicalCommand(commands, "/RIGHT")).toBe("/right");
+		expect(canonicalCommand(commands, "/left")).toBe("/sidebar");
+		expect(canonicalCommand(commands, "/clear")).toBe("/new");
 	});
 
 	it("leaves a command's own name and an unknown one alone", () => {
-		expect(canonicalCommand("/sidebar")).toBe("/sidebar");
-		expect(canonicalCommand("/bogus")).toBe("/bogus");
+		expect(canonicalCommand(commands, "/sidebar")).toBe("/sidebar");
+		expect(canonicalCommand(commands, "/bogus")).toBe("/bogus");
 	});
 });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { quietly } from "../src/lib/quietly.ts";
+import { quietly } from "../src/lisp-quietly.ts";
 
 describe("sending a message quietly", () => {
 	test("wraps each form in quietly and leaves the text around them", () => {

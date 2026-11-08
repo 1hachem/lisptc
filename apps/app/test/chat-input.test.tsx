@@ -29,8 +29,6 @@ import { sidewaysLeaks } from "./helpers.ts";
 
 vi.mock("../src/lib/commands.ts", () => ({
 	commands: [{ name: "/clear", desc: "start a fresh session" }],
-	matchesCommand: (command: { name: string }, typed: string) =>
-		command.name.slice(1).startsWith(typed.toLowerCase()),
 }));
 
 let host: HTMLDivElement;

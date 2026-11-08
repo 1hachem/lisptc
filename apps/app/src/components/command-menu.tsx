@@ -3,6 +3,7 @@ import {
 	MenuOption,
 	type MenuTextMatch,
 } from "@lexical/react/LexicalTypeaheadMenuPlugin";
+import { type Command, matchesCommand } from "@repo/shared/commands";
 import { useIsMobile } from "@repo/ui";
 import { $getRoot } from "lexical";
 import {
@@ -12,7 +13,7 @@ import {
 	useMemo,
 	useState,
 } from "react";
-import { type Command, commands, matchesCommand } from "../lib/commands.ts";
+import { commands } from "../lib/commands.ts";
 import { TypeaheadMenu } from "./typeahead-menu.tsx";
 
 const COMMAND_QUERY = /^\/(\S*)$/;

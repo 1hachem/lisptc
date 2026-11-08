@@ -1,4 +1,5 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import { quietly } from "@repo/shared/lisp-quietly";
 import {
 	$createLineBreakNode,
 	$createParagraphNode,
@@ -14,7 +15,6 @@ import {
 	rebase,
 	recall,
 } from "./message-history.ts";
-import { quietly } from "./quietly.ts";
 
 const RECALL_KEYS: Record<string, RecallDirection> = {
 	ArrowUp: "back",
