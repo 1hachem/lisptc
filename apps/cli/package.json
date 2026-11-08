@@ -7,19 +7,23 @@
     "node": ">=22.6.0"
   },
   "bin": {
-    "lisptc": "./src/cli.ts"
+    "salsal": "./src/main.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
-    "repl": "node --no-warnings --experimental-transform-types src/cli.ts",
-    "repl:attach": "node --no-warnings --experimental-transform-types src/cli.ts --attach",
-    "repl:kill": "node --no-warnings --experimental-transform-types src/cli.ts --kill"
+    "repl": "node --no-warnings --experimental-transform-types src/main.ts repl",
+    "repl:attach": "node --no-warnings --experimental-transform-types src/main.ts repl --attach",
+    "repl:kill": "node --no-warnings --experimental-transform-types src/main.ts repl --kill",
+    "tui": "bun src/main.ts"
   },
   "dependencies": {
+    "@opentui/core": "0.6.8",
+    "@opentui/react": "0.6.8",
     "@repo/agents-extension": "workspace:*",
+    "@repo/ai": "workspace:*",
     "@repo/compaction-extension": "workspace:*",
     "@repo/diagnostics-extension": "workspace:*",
     "@repo/env": "workspace:*",
@@ -27,20 +31,29 @@
     "@repo/interpreter": "workspace:*",
     "@repo/introspection-extension": "workspace:*",
     "@repo/journal-catalog": "workspace:*",
+    "@repo/knowledge-extension": "workspace:*",
     "@repo/llm-extension": "workspace:*",
     "@repo/mcp-extension": "workspace:*",
     "@repo/memory-extension": "workspace:*",
     "@repo/permissions-extension": "workspace:*",
+    "@repo/preferences-extension": "workspace:*",
     "@repo/promises-extension": "workspace:*",
     "@repo/prose-extension": "workspace:*",
     "@repo/repl": "workspace:*",
     "@repo/secrets-extension": "workspace:*",
     "@repo/semantic-extension": "workspace:*",
-    "@repo/shared": "workspace:*"
+    "@repo/shared": "workspace:*",
+    "@repo/syntax": "workspace:*",
+    "@repo/ui-catalog": "workspace:*",
+    "@repo/ui-extension": "workspace:*",
+    "@repo/workspace-extension": "workspace:*",
+    "react": "^19.2.0",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@repo/tsconfigs": "workspace:*",
     "@types/node": "^22.0.0",
+    "@types/react": "^19.2.2",
     "@vitest/coverage-v8": "^3.2.7",
     "typescript": "^5.9.3",
     "vitest": "^3.0.0"

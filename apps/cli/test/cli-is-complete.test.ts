@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isComplete } from "../src/cli.ts";
+import { isComplete } from "../src/repl.ts";
 
 describe("isComplete (attach-mode line buffering)", () => {
 	it("is false for the opening line of a multi-line form", () => {

@@ -35,6 +35,11 @@
         src = ./.;
         pnpm = pkgs.pnpm_10;
       };
+      salsal = pkgs.callPackage ./nix/salsal.nix {
+        src = ./.;
+        pnpm = pkgs.pnpm_10;
+        inherit (unstable) bun;
+      };
       r2mount = pkgs.callPackage ./nix/r2mount.nix {};
 
       # Dev-shell tools: run straight from the working tree, reflecting live edits.
@@ -42,6 +47,10 @@
         root=$(${pkgs.git}/bin/git rev-parse --show-toplevel)
         exec ${pkgs.nodejs}/bin/node --no-warnings --experimental-transform-types \
           "$root/packages/interpreter/src/lisp.ts" "$@"
+      '';
+      salsal-dev = pkgs.writeShellScriptBin "salsal" ''
+        root=$(${pkgs.git}/bin/git rev-parse --show-toplevel)
+        exec ${unstable.bun}/bin/bun "$root/apps/cli/src/main.ts" "$@"
       '';
       ptcfmt-dev = pkgs.writeShellScriptBin "ptcfmt" ''
         root=$(${pkgs.git}/bin/git rev-parse --show-toplevel)
@@ -55,6 +64,7 @@
     in {
       packages.ptcfmt = ptcfmt;
       packages.ptcrepl = ptcrepl;
+      packages.salsal = salsal;
       packages.r2mount = r2mount;
 
       checks.ptcfmt = pkgs.callPackage ./nix/tests/ptcfmt-check.nix {
@@ -68,6 +78,9 @@
       apps.ptcrepl =
         flake-utils.lib.mkApp {drv = ptcrepl;}
         // {meta.description = "Lisptc interpreter REPL";};
+      apps.salsal =
+        flake-utils.lib.mkApp {drv = salsal;}
+        // {meta.description = "The agent and its REPL in a terminal, every store a file in a local project";};
       apps.r2mount =
         flake-utils.lib.mkApp {drv = r2mount;}
         // {meta.description = "Mount the project's Cloudflare R2 bucket under the working tree";};
@@ -85,6 +98,8 @@
           imagemagick
           ptcrepl-dev
           ptcfmt-dev
+          salsal-dev
+          unstable.bun
           r2mount
           unstable.wrangler
           chrome-agent.packages.${system}.default

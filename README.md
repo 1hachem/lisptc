@@ -102,10 +102,11 @@ are no design docs: a constraint worth keeping is a name, a type, or a test.
 ```
   apps/app                The web frontend, and the server streaming the
                           agent loop.
-  apps/cli                @lisptc/cli. The interactive terminal REPL, shipped
-                          as the lisptc binary: it runs .ptc files, drops into
-                          a prompt, or attaches to the shared session server
-                          instead of a local interpreter.
+  apps/cli                @lisptc/cli. The salsal binary: the agent in a
+                          terminal over a project that salsal init lays out,
+                          one message headless with -p, and salsal repl, which
+                          runs .ptc files, drops into a prompt, or attaches to
+                          the shared session server.
   apps/lsp                @lisptc/lsp. A stdio language server: diagnostics
                           from static syntax and arity checking, plus
                           completion and hover against a live shared session.

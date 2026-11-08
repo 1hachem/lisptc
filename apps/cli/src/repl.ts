@@ -172,18 +172,7 @@ async function attachLoop(): Promise<void> {
 	}
 }
 
-async function main(): Promise<void> {
-	const { pathToFileURL } = await import("node:url");
-	const entry = process.argv[1];
-	if (!entry || import.meta.url !== pathToFileURL(entry).href) return;
-
-	const args = process.argv.slice(2);
-
-	if (args.includes("--help") || args.includes("-h")) {
-		console.log(USAGE);
-		return;
-	}
-
+export async function runRepl(args: readonly string[]): Promise<void> {
 	if (args.includes("--kill")) {
 		const i = args.indexOf("--kill");
 		const name = args[i + 1];
@@ -320,31 +309,3 @@ async function main(): Promise<void> {
 		process.exit(1);
 	}
 }
-
-const USAGE = `lisptc REPL — the Lisp interpreter's interactive terminal
-
-Usage:
-  pnpm repl [options] [file.ptc ...] [-]
-
-With no arguments (or a bare "-") an interactive REPL starts. Each file
-argument is run in order on the same interpreter — so a trailing "-"
-keeps the files' state and drops you into a prompt afterwards. Secrets
-(REPL_* env vars / nearest .env) and MCP are wired in both modes. At the
-prompt, text around the forms is prose and a parenthesised aside is
-skipped with a note; a .ptc file argument is read strictly. A call
-that waits for approval asks y/N at the prompt and runs the input again
-once allowed; in a .ptc file it stops the run instead.
-
-Arguments:
-  file.ptc        run a .ptc script; relative paths resolve against the
-                  directory pnpm was invoked from
-  -               start the interactive REPL (default with no arguments)
-
-Options:
-  -h, --help      show this help
-  --attach        forward input to the shared session REPL instead of a
-                  local interpreter (pnpm repl:attach)
-  --kill [name]   stop the named (or default, cwd-keyed) session server
-                  (pnpm repl:kill)`;
-
-main();
