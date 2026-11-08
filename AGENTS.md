@@ -156,7 +156,7 @@ Everything else:
 ### Apps
 
 - `apps/app` (`app`) — the web frontend, and the server that streams the agent loop.
-- `apps/cli` (`@lisptc/cli`) — the interactive terminal REPL.
+- `apps/cli` (`@lisptc/cli`) — the `salsal` binary: the agent in a terminal on Bun and opentui over a project that `salsal init` lays out, its headless `-p` mode, and the plain REPL.
 - `apps/dashi-code` (`@lisptc/dashi-code`) — the code dashboard: what production runs, what it never touches, and what keeps changing.
 - `apps/lsp` (`@lisptc/lsp`) — a language server for the lisptc dialect.
 - `apps/mcp` (`@lisptc/mcp-repl`) — an MCP server exposing the REPL to an MCP client.
