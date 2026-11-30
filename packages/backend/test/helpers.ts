@@ -1,8 +1,10 @@
 /// <reference types="vite/client" />
 import betterAuthTest from "@convex-dev/better-auth/test";
+import { makeFunctionReference } from "convex/server";
 import { convexTest, type TestConvex } from "convex-test";
 import { components } from "../convex/_generated/api.js";
 import type { Id } from "../convex/_generated/dataModel.js";
+import crons from "../convex/crons.ts";
 import schema from "../convex/schema.ts";
 
 const modules = import.meta.glob("../convex/**/*.ts");
@@ -86,4 +88,43 @@ export async function signIn(
 			typeof schema
 		>,
 	};
+}
+
+export async function renewSession(
+	t: TestConvex<typeof schema>,
+	who: Signed,
+): Promise<Signed> {
+	const now = Date.now();
+	const sessionId = await t.run(async (ctx) => {
+		const created = await ctx.runMutation(
+			components.betterAuth.adapter.create,
+			{
+				input: {
+					model: "session",
+					data: {
+						userId: who.authId,
+						token: `token-${who.authId}-${now}`,
+						expiresAt: now + HOUR,
+						createdAt: now,
+						updatedAt: now,
+					},
+				},
+			},
+		);
+		return (created as { _id: string })._id;
+	});
+	return {
+		...who,
+		sessionId,
+		as: t.withIdentity({ subject: who.authId, sessionId }) as TestConvex<
+			typeof schema
+		>,
+	};
+}
+
+export async function cron(t: TestConvex<typeof schema>, name: string) {
+	const job = crons.crons[name];
+	if (!job) throw new Error(`no cron is registered as "${name}"`);
+	const [args] = job.args as [Record<string, never>];
+	await t.mutation(makeFunctionReference<"mutation">(job.name), args);
 }
