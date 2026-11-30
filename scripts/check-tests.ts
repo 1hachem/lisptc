@@ -33,7 +33,7 @@ const QUESTIONS = {
 		instructions:
 			"Is `test.body` set up so it cannot fail for a real defect: its expected value is fed in by its own setup, computed the way the code computes it, or its assertion is trivially true?",
 		criteria: {
-			true: "The expected value is the fixture echoed back, a constant compared with itself, a re-implementation of the code under test, or an assertion like toBeDefined that any output satisfies",
+			true: "The expected value is the fixture echoed back, a constant compared with itself, a re-implementation of the code under test, or an assertion that any output satisfies",
 			false:
 				"The expected value is written out independently, and a plausible bug in the code would make the assertion fail",
 		},
@@ -320,7 +320,7 @@ console.log(
 );
 if (failed.length > 0) {
 	console.log(
-		"A failed case mocks what it tests, cannot fail, pins the implementation, or is too trivial to keep. Delete a trivial one. Rewrite any other declaratively: give the outermost surface configuration or Lisp source, and assert the outputs and effects a human sees.",
+		"A failed case mocks what it tests, cannot fail, pins the implementation, or is too trivial to keep. Delete a trivial one. Rewrite any other declaratively: give the unit inputs through the surface its callers use, and assert only what those callers observe.",
 	);
 	process.exit(1);
 }
