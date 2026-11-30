@@ -15,7 +15,7 @@ const BODY_LIMIT = 6000;
 const TEST_FILES = ["*.test.ts", "*.test.tsx", "*.spec.ts", "*.spec.tsx"];
 
 const PURPOSE =
-	"A test in this repository pins the behaviour a human would check, at the level they see it, never the implementation, so the code under it can change freely. It drives the outermost surface a human uses: Lisp source through the REPL, a UI through what a user does to it, the chat loop through the messages it is sent, a Convex function through `api`, the LSP or MCP protocol. It asserts what comes back to that human: the value, the error they can tell apart, the text they read, the effect left behind. The preferred shape is declarative: a system is given configuration or Lisp source, and its outputs and effects are asserted. A test earns its place as an edge case, a foundational behaviour or a regression. Core language semantics run through the interpreter, arithmetic included, are foundational. A route or wiring that merely answers is left to end-to-end checks on the pull request preview. A fake standing in for a port may have the call it receives asserted only when that call is the effect the extension has on the world, such as the command a server is launched with.";
+	"A test pins behaviour, never the implementation, so the code under it can change freely while the test stays green. It drives the unit under test through the surface its real callers use, whoever those callers are, and asserts only what such a caller can observe: the value returned, the error it can tell apart, the effect left outside the unit. A stand-in replaces only what lies outside the unit, and the calls the unit makes on it may be asserted when those calls are the unit's effect on the world. The preferred shape is declarative: inputs given, outputs and effects asserted. A test earns its place as an edge case, a failure path, a regression or a foundational behaviour.";
 
 const QUESTIONS = {
 	heavily_mocked: {
@@ -23,9 +23,9 @@ const QUESTIONS = {
 		instructions:
 			"Does `test.body`, with `test.setup`, replace most of what it claims to exercise with mocks, spies or stubs, so that little real code runs between its input and its assertion?",
 		criteria: {
-			true: "vi.mock, vi.fn, spyOn or hand-written fakes stand in for the module under test or its direct collaborators, and the assertion mostly reads back what a fake returned",
+			true: "Stand-ins replace the unit under test or collaborators inside it, and the assertion mostly reads back what a stand-in returned",
 			false:
-				"The real code runs end to end; any fake stands in only for the world outside the process (a port, the network, the clock, a model)",
+				"The unit's own code runs end to end; any stand-in replaces only what lies outside the unit",
 		},
 	},
 	set_up_for_success: {
@@ -41,11 +41,11 @@ const QUESTIONS = {
 	pins_implementation: {
 		type: "noul",
 		instructions:
-			"Does `test.body` assert how the code works rather than what a human observes, by `test_purpose`?",
+			"Does `test.body` assert how the unit works rather than what its callers observe, by `test_purpose`?",
 		criteria: {
-			true: "It calls an internal module, helper or lib function directly instead of the outermost surface a human uses; or asserts that a mock, spy or callback was called or what it was handed; or asserts prompt or message wording, markup shape, class names, data-* attributes, aria state read as markup, raw stored rows, private fields, or an internal data shape the human never sees",
+			true: "It reaches past the surface the unit's callers use into its internals, or asserts what no caller can observe: a private field, an intermediate state, an internal data shape, incidental wording or markup, or what a collaborator inside the unit was handed",
 			false:
-				"It drives the outermost surface and asserts only what a human sees come back or the effect left behind, or the call a port fake receives when that call is the extension's effect on the world",
+				"It drives the unit through the surface its callers use and asserts only what those callers observe, including the calls the unit makes on what lies outside it",
 		},
 	},
 	too_trivial: {
@@ -53,15 +53,15 @@ const QUESTIONS = {
 		instructions:
 			"Is `test.body` a trivial check that any working build passes, guarding no edge case, foundational behaviour or regression, by `test_purpose`?",
 		criteria: {
-			true: "A happy path whose output restates its input, a check that something renders or exists, a route or wiring that answers with a status or an acknowledgement, or a case another case in the suite already covers at a deeper level",
+			true: "A happy path whose output restates its input, a check that something exists or answers, or a case another case in the suite already covers more deeply",
 			false:
-				"It pins an edge case, a failure path, a regression, or a foundational behaviour; core language semantics through the interpreter, such as arithmetic, special forms or the reader, are foundational and never trivial",
+				"It pins an edge case, a failure path, a regression, or a foundational behaviour the rest of the system relies on",
 		},
 	},
 	declarative_behaviour: {
 		type: "noul",
 		instructions:
-			"Is `test.body` a declarative check over the outermost surface: configuration or Lisp source given to the system, and its outputs and effects asserted, or an interface (UI, chat loop, Convex api, LSP or MCP protocol) driven from outside with what a human sees asserted?",
+			"Is `test.body` declarative: inputs given to the unit through the surface its callers use, and the outputs and effects those callers observe asserted, with no step reaching inside the unit?",
 	},
 } as const;
 
