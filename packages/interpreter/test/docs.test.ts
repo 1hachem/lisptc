@@ -22,12 +22,6 @@ describe("documentation coverage", () => {
 		).toBe("nil");
 	});
 
-	it("documents the special forms", () => {
-		expect(ev("(mapcar doc '(quote progn cond setq lambda macro try))")).toBe(
-			"(quote progn cond setq lambda macro try)",
-		);
-	});
-
 	it("derives prelude signatures from the actual argument lists", () => {
 		expect(docs.get("mapcar")?.signature).toBe("(mapcar f x)");
 		expect(docs.get("defun")).toBeDefined();

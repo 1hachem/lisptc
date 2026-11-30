@@ -1020,14 +1020,16 @@ describe("the listing", () => {
 		expect(await ev(f, "(memories)")).toContain('("k" 1.0 (call (load-mcp)))');
 	});
 
-	it("strengthens nothing by being read", async () => {
+	it("strengthens a memory when it is recalled, never when it is listed", async () => {
 		const clock = { now: 1_000_000 };
 		const f = fixture(new MemoryBank(new VolatileStore(), clockAt(clock)));
 		await ev(f, '(memory/remember "k" "v" :when "the test asks for it")');
 		await f.step("(memories)");
+		await f.step("(memories)");
+		await f.step('(memory/recall "k")');
 
 		expect(await ev(f, "(memories)")).toBe(
-			'(("k" 1.0 (when "the test asks for it")))',
+			'(("k" 1.5 (when "the test asks for it")))',
 		);
 	});
 });

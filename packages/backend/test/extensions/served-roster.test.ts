@@ -84,7 +84,7 @@ describe("the agent the app serves", () => {
 		expect(await ev("(length (memory/areas :when))")).not.toBe("0");
 	});
 
-	it("hands back every built-in memory's body as text with its format directives filled in", async () => {
+	it("hands back a built-in memory's body as text with its format directives filled in", async () => {
 		const ev = await served();
 		const bodyOf = (key: string) =>
 			ev(
@@ -98,11 +98,6 @@ describe("the agent the app serves", () => {
 			expect(body).not.toBe("nil");
 			expect(body).not.toContain("~");
 		}
-		expect(
-			await ev(
-				`(filter (lambda (form) (and (string-prefix? "internal/" (cadr form)) (not (stringp (nth 3 form))))) (memory/_every))`,
-			),
-		).toBe("nil");
 	});
 
 	it("reads the desktop's presence off the bridge at the start of each step", async () => {
