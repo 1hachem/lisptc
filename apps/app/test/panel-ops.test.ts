@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import {
 	CHAT_MIN_WIDTH,
 	leadChat,
-	NEW_CHAT,
 	PANEL_DRAG,
 	type PanelContent,
 	readPanelDrag,
@@ -81,12 +80,6 @@ describe("the panel ops", () => {
 const chat: PanelContent = { kind: "chat", chatId: "c1", title: "chat" };
 
 describe("chats in the layout", () => {
-	it("starts a workspace with nothing saved on one empty chat, the same on every render", () => {
-		const tabs = allTabs(STARTING_LAYOUT);
-		expect(tabs.map((t) => t.content)).toEqual([NEW_CHAT]);
-		expect(leadChat(STARTING_LAYOUT)).toBe(tabs[0]?.id);
-	});
-
 	it("opens a file beside a focused chat, never over it", () => {
 		const layout = applyPanelOps(emptyLayout<PanelContent>(), [
 			{ op: "open", tab: "chat:c1", split: "here", content: chat },

@@ -1,9 +1,9 @@
 import type { TestConvex } from "convex-test";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "../convex/_generated/api.js";
+import { api } from "../convex/_generated/api.js";
 import { ATTACHMENT_TTL_MS, MAX_KNOWLEDGE_BYTES } from "../convex/limits.ts";
 import type schema from "../convex/schema.ts";
-import { signIn, testDeployment } from "./helpers.ts";
+import { cron, signIn, testDeployment } from "./helpers.ts";
 
 function uploaded(t: TestConvex<typeof schema>, body: BlobPart, type: string) {
 	return t.run((ctx) => ctx.storage.store(new Blob([body], { type })));
@@ -228,7 +228,7 @@ describe("attachments", () => {
 			name: "new.txt",
 			storageId: await uploaded(t, "new", "text/plain"),
 		});
-		await t.mutation(internal.files.expire, {});
+		await cron(t, "move week-old attachments to the bin");
 		expect(
 			(
 				await alice.as.query(api.files.list, {
@@ -262,7 +262,7 @@ describe("attachments", () => {
 			storageId: await uploaded(t, "old", "text/plain"),
 		});
 		vi.useRealTimers();
-		await t.mutation(internal.files.expire, {});
+		await cron(t, "move week-old attachments to the bin");
 		expect(
 			await alice.as.query(api.files.list, {
 				folder: "attachments",

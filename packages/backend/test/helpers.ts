@@ -1,8 +1,10 @@
 /// <reference types="vite/client" />
 import betterAuthTest from "@convex-dev/better-auth/test";
+import { makeFunctionReference } from "convex/server";
 import { convexTest, type TestConvex } from "convex-test";
 import { components } from "../convex/_generated/api.js";
 import type { Id } from "../convex/_generated/dataModel.js";
+import crons from "../convex/crons.ts";
 import schema from "../convex/schema.ts";
 
 const modules = import.meta.glob("../convex/**/*.ts");
@@ -118,4 +120,11 @@ export async function renewSession(
 			typeof schema
 		>,
 	};
+}
+
+export async function cron(t: TestConvex<typeof schema>, name: string) {
+	const job = crons.crons[name];
+	if (!job) throw new Error(`no cron is registered as "${name}"`);
+	const [args] = job.args as [Record<string, never>];
+	await t.mutation(makeFunctionReference<"mutation">(job.name), args);
 }

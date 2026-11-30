@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api.js";
 import { DESKTOP_STALE_MS } from "../convex/limits.ts";
-import { signIn, testDeployment } from "./helpers.ts";
+import { cron, signIn, testDeployment } from "./helpers.ts";
 
 afterEach(() => {
 	vi.useRealTimers();
@@ -160,7 +160,7 @@ describe("a user's desktop presence", () => {
 			machineId: "m1",
 			connection: "b",
 		});
-		await t.mutation(internal.desktops.sweep, {});
+		await cron(t, "forget desktops whose server stopped beating");
 		expect(await alice.as.query(api.desktops.mine, {})).toEqual({
 			connected: false,
 		});

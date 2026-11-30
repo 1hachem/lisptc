@@ -1,7 +1,7 @@
 import { MAX_FILE_NAME } from "@repo/shared/files";
 import type { TestConvex } from "convex-test";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "../convex/_generated/api.js";
+import { api } from "../convex/_generated/api.js";
 import {
 	BIN_TTL_MS,
 	MAX_BIN,
@@ -9,7 +9,7 @@ import {
 	UNCLAIMED_UPLOAD_TTL_MS,
 } from "../convex/limits.ts";
 import type schema from "../convex/schema.ts";
-import { renewSession, signIn, testDeployment } from "./helpers.ts";
+import { cron, renewSession, signIn, testDeployment } from "./helpers.ts";
 
 type Alice = Awaited<ReturnType<typeof signIn>>;
 
@@ -312,7 +312,7 @@ describe("bin", () => {
 			workspaceId,
 			name: "fresh.md",
 		});
-		await t.mutation(internal.bin.empty, {});
+		await cron(t, "empty month-old files from the bin");
 		expect((await folders(alice)).bin).toEqual(["knowledge/fresh.md"]);
 	});
 });
@@ -384,7 +384,7 @@ describe("an upload no file claimed", () => {
 		vi.setSystemTime(Date.now() + UNCLAIMED_UPLOAD_TTL_MS + 1);
 		const alice = await renewSession(t, signed);
 		const fresh = await stored(t, "in flight");
-		await t.mutation(internal.uploads.sweep, {});
+		await cron(t, "free day-old uploads no file claimed");
 		await expect(
 			alice.as.mutation(api.files.add, {
 				folder: "knowledge",

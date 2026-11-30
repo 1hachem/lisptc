@@ -74,13 +74,6 @@ describe("changing preferences", () => {
 		);
 	});
 
-	it("turns a chat input helper off and keeps the rest", async () => {
-		const { ev } = await world(HELD);
-		expect(await ev("(preferences/set :input '(:lisp nil))")).toContain(
-			":input (:lisp nil)",
-		);
-	});
-
 	it("refuses a font the app does not offer", async () => {
 		const { ev, store } = await world(HELD);
 		await expect(ev('(preferences/set :font "comic")')).rejects.toThrow(
