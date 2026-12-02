@@ -1,8 +1,6 @@
-import { bufferTransport } from "@repo/interpreter/channels-host";
-import { Interp, runAsync } from "@repo/interpreter/lisp";
-import { prelude } from "@repo/interpreter/prelude";
+import { bufferSink, hitch } from "@repo/interpreter/journal";
+import { boot, Interp, runAsync } from "@repo/interpreter/lisp";
 import { zString } from "@repo/interpreter/schema";
-import { note } from "@repo/interpreter/topics";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { promisesExtension } from "../src/promises.ts";
@@ -10,7 +8,7 @@ import { promisesHost } from "../src/promises-host.ts";
 
 function interpWithJob(): Interp {
 	const interp = new Interp({ extensions: [promisesExtension(promisesHost)] });
-	runAsync(interp, prelude);
+	boot(interp);
 	interp.defPromise(
 		"job",
 		0,
@@ -32,8 +30,8 @@ function interpWithJob(): Interp {
 
 async function failureOf(code: string): Promise<string> {
 	const interp = interpWithJob();
-	const buffer = bufferTransport();
-	const detach = interp.channels.pipe(buffer);
+	const buffer = bufferSink();
+	const detach = interp.journal.pipe(buffer);
 	try {
 		await runAsync(interp, code);
 	} catch {
@@ -41,7 +39,7 @@ async function failureOf(code: string): Promise<string> {
 		detach();
 	}
 	return buffer
-		.collect(note)
+		.collect(hitch)
 		.filter((n) => n.kind === "failed")
 		.map((n) => n.text)
 		.join("");

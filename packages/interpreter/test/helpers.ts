@@ -1,11 +1,10 @@
-import { bufferTransport } from "../src/channels-host.ts";
 import { type Image, restore, snapshot } from "../src/image.ts";
-import { Interp, type InterpOptions, runSync } from "../src/lisp.ts";
-import { prelude } from "../src/prelude.ts";
+import { bufferSink } from "../src/journal.ts";
+import { boot, Interp, type InterpOptions, runSync } from "../src/lisp.ts";
 import { str } from "../src/print.ts";
 export function freshInterp(options?: InterpOptions): Interp {
 	const interp = new Interp(options);
-	runSync(interp, prelude);
+	boot(interp);
 	return interp;
 }
 
@@ -17,8 +16,8 @@ export function evWithOutput(
 	code: string,
 	interp: Interp = freshInterp(),
 ): { value: string; output: string } {
-	const buffer = bufferTransport();
-	const detach = interp.channels.pipe(buffer);
+	const buffer = bufferSink();
+	const detach = interp.journal.pipe(buffer);
 	try {
 		return {
 			value: str(runSync(interp, code)),

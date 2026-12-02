@@ -1,8 +1,7 @@
-import { bufferTransport } from "@repo/interpreter/channels-host";
 import { effect } from "@repo/interpreter/effects";
 import { StepHold } from "@repo/interpreter/errors";
-import { Interp, runSync } from "@repo/interpreter/lisp";
-import { prelude } from "@repo/interpreter/prelude";
+import { bufferSink } from "@repo/interpreter/journal";
+import { boot, Interp, runSync } from "@repo/interpreter/lisp";
 import { str } from "@repo/interpreter/print";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
@@ -11,12 +10,12 @@ import { agentsHostFor } from "../src/agents-host.ts";
 
 function run(code: string) {
 	const interp = new Interp({ extensions: [agentsExtension(agentsHostFor())] });
-	runSync(interp, prelude);
+	boot(interp);
 	interp.def("hold", 0, "(hold)", "", z.tuple([]), () => {
 		throw new StepHold("waiting on the user");
 	});
-	const buffer = bufferTransport();
-	interp.channels.pipe(buffer);
+	const buffer = bufferSink();
+	interp.journal.pipe(buffer);
 	try {
 		return {
 			value: str(runSync(interp, code)),

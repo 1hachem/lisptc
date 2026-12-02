@@ -7,6 +7,13 @@ It holds what is true repo-wide. **Every workspace carries an `AGENTS.md` of its
 own**, with its shape and the rules that govern it. Read that one before working
 in a package, and put a rule that belongs to one package there, not here.
 
+## Build it clean, or stop and say so
+
+Always build code cleanly, modularly, and with proper architecture and
+separation of concerns. Never bolt a feature on just because it was asked for.
+If there is no easy way to build it naturally, and you would recommend a
+refactor to make the whole thing clean, stop before doing the work and say so.
+
 ## The code is the only source of truth
 
 These files hold rules: how things are interfaced, which way dependencies run,
@@ -238,8 +245,35 @@ handed one.
 to. **Adding an extension, or a new outward reach in one, means adding a port.**
 Do not import `node:fs` "just for this one path".
 
+**Stored data has one source of truth: the persistence host.** In the served
+agent that is Convex. A host keeps no copy of what it stores: every call it
+answers goes to the store.
+
+**Every other module reads stored data by evaluating a form in the REPL**, never
+by calling a host. The loop, the server and another module's chain hook all go
+through the extension's own form, and that form reads the store each time it is
+evaluated. Only the extension's forms and the composition root touch a host. The
+UI is the one exception: it may read Convex directly to draw.
+
+A cache of stored data belongs in the image and nowhere else, and only for data
+that rarely changes. The session's own writes are what clear it. Nothing
+notifies a live REPL.
+
 The shape of the pattern, the rule about ports that may have to wait, and where
 a shared port lives are in `packages/interpreter/AGENTS.md`.
+
+**All session state lives in the REPL image.** What a session has seen,
+fired, loaded or counted is interpreter state, kept in the image, never a field
+of an extension, a host or anything above them. Stored data still has its one
+source of truth in the persistence host. The image holds what this session
+knows about it.
+
+**Nothing but the interpreter interprets code.** No extension and no host runs
+the reader over text to pick out forms or data, and none searches text for
+what a form would tell it. Text that declares something is evaluated, and its
+forms put the data where the extension reads it, in a global or through a form
+the extension defines. An extension that needs to read code defines a form or a
+macro for it.
 
 ## The session seam
 
@@ -284,6 +318,30 @@ rewrite that treats `*` or a backtick as markdown and strips it teaches the
 model code that does not run: `(* n n)` becomes `(n n)`, `let*` becomes `let`,
 `*version*` becomes `version`, a quasiquoted expansion loses its backtick. An
 example a prompt shows still evaluates to the result the prompt claims for it.
+
+**A built-in memory ships with the package that owns its surface.** How to show
+the user something is the UI extension's, how to remember is the memory
+extension's, and the loop keeps only what is about the loop. A memory about
+another surface written in the loop's file is moved to that extension's file.
+
+**A built-in memory lives in a `.memories.ptc` file, never in a TypeScript or
+JavaScript string.** The file is lisptc like any other, so a malformed memory
+fails when it loads and the editor flags it as it is written. A value the text
+shares with code is never copied into the file: the memory reads it from the
+code in lisptc, so the two cannot drift. A package that ships a new `.ptc`
+is added to what `apps/app` ships, by the rule in `apps/app/AGENTS.md`.
+
+The one exception is a memory whose source of truth is already code, one per
+entry of a catalog: it is generated, never copied into a `.ptc` file.
+
+A built-in memory is for what only some turns need. One that fires on every
+first message, a bare greeting included, is paid for twice: once as recognition,
+once as a side load. Remove it, and move its text into the prompt that lands in
+the system prompt: the extension's own `.ptc` prompt, or the agent's system
+prompt for a loop memory.
+
+Decide from the served agent's traces of fresh conversations, a greeting and a
+real task, never from what the triggers say.
 
 ## Comments
 
@@ -378,8 +436,10 @@ Root scripts delegate to Turbo:
 ```bash
 pnpm test                    # turbo run test (vitest run in each package)
 pnpm typecheck               # turbo run typecheck (tsc --noEmit per package)
-pnpm lint                    # biome ci (lint + format check) — matches CI, run at root
-pnpm format                  # biome check --write (auto-fix)
+pnpm lint                    # biome ci (lint + format check), then the ptcfmt check of every .ptc — matches CI, run at root
+pnpm format                  # biome check --write (auto-fix), then ptcfmt on every .ptc
+pnpm check:ptc               # fails on a .ptc file ptcfmt would reformat
+pnpm format:ptc              # format every .ptc in place; a commit formats only the staged ones
 pnpm knip                    # dead-code / unused-dependency check (part of CI), run at root
 pnpm fallow                  # changed-code risk and dead code audit (part of CI), run at root
 pnpm boundaries              # package layering + import rules (part of CI), run at root
@@ -431,14 +491,27 @@ without being asked.
 
 ## When to verify
 
-**Do not run the tests or the typecheck after every step.** While the work is
-still moving, edit and keep going. A run per edit costs time and context and
-tells you little the next edit will not change.
+**Do not run the typecheck or the test suites yourself.** CI runs both on every
+push. The machine the work runs on is small, and a run competes with everything
+else on it. Edit and keep going.
 
-Verify once a milestone is reached and the user asks to wrap it up in commits.
-Then run the tests and the typecheck of the packages the change touches, and
-nothing wider, fix what fails, and commit. Run them earlier only when the user
-asks, or when a step cannot go on without knowing whether the last one works.
+Run the typecheck only when you are stuck: a step cannot go on without knowing
+whether the last one compiles, or something is broken and the type errors are
+the lead you need. Filter it to the one package in question.
+
+Run a test only to answer a question about the code in front of you: a bug you
+are debugging, new logic you need to see work, or whether a change broke what
+it touches. Run the test file or the test name that answers it, inside the
+package that owns it, never a whole package's suite when one file will do.
+
+Either one goes through `script`, and never across the repo: no root
+`pnpm test` or `pnpm typecheck`, and no `task test`.
+
+After a push, the verdict is read off CI. Wait for the run in the background
+(`gh pr checks --watch`, or `gh run watch` for a branch with no pull request),
+and once it finishes, have `script` pull the failed logs (`gh run view
+--log-failed`). Fix every test and type error it reports and push again without
+being asked.
 
 ## Commits
 

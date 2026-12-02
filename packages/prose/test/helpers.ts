@@ -1,8 +1,6 @@
-import { bufferTransport } from "@repo/interpreter/channels-host";
-import { Interp, runSync } from "@repo/interpreter/lisp";
-import { prelude } from "@repo/interpreter/prelude";
+import { bufferSink, hitch } from "@repo/interpreter/journal";
+import { boot, Interp, runSync } from "@repo/interpreter/lisp";
 import { str } from "@repo/interpreter/print";
-import { note } from "@repo/interpreter/topics";
 import type { ProseHost } from "../src/ports.ts";
 import { proseExtension } from "../src/prose.ts";
 import { proseHost } from "../src/prose-host.ts";
@@ -13,7 +11,7 @@ function installed(host: ProseHost = proseHost): Interp {
 
 const template = installed();
 const beforePrelude = new Map(template.globalEntries());
-runSync(template, prelude);
+boot(template);
 const templateDocs = template.docs();
 
 const builtinSymByValue = new Map(
@@ -42,7 +40,7 @@ export function proseInterp(host?: ProseHost): Interp {
 
 export function freshInterp(): Interp {
 	const interp = new Interp();
-	runSync(interp, prelude);
+	boot(interp);
 	return interp;
 }
 
@@ -58,8 +56,8 @@ export function evWithOutput(
 	code: string,
 	interp: Interp = proseInterp(),
 ): { value: string; output: string } {
-	const buffer = bufferTransport();
-	const detach = interp.channels.pipe(buffer);
+	const buffer = bufferSink();
+	const detach = interp.journal.pipe(buffer);
 	try {
 		return {
 			value: str(runSync(interp, code)),
@@ -72,7 +70,7 @@ export function evWithOutput(
 
 export function collectSkips(interp: Interp): string[] {
 	const skipped: string[] = [];
-	note.on(interp.channels, (n) => {
+	interp.journal.on(hitch, (n) => {
 		if (n.kind === "skipped") skipped.push(n.text);
 	});
 	return skipped;
@@ -83,8 +81,8 @@ export function tolerantly(
 	interp: Interp = proseInterp(),
 ): { value: string; output: string; skipped: string[] } {
 	const skipped = collectSkips(interp);
-	const buffer = bufferTransport();
-	const detach = interp.channels.pipe(buffer);
+	const buffer = bufferSink();
+	const detach = interp.journal.pipe(buffer);
 	try {
 		return {
 			value: str(runSync(interp, text)),

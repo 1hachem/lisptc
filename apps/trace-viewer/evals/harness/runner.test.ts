@@ -10,6 +10,7 @@ import { promisesExtension } from "@repo/promises-extension";
 import { promisesHost } from "@repo/promises-extension/host";
 import { proseExtension } from "@repo/prose-extension";
 import { proseHost } from "@repo/prose-extension/host";
+import type { CataloguedChoice } from "@repo/shared/providers";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { playwright } from "./fixtures/server.ts";
 import { mockedMcpExtension, tracedSecretsExtension } from "./mocks.ts";
@@ -21,6 +22,32 @@ const extensions = () => [
 	mockedMcpExtension(),
 	compactionExtension(compactionHost),
 	memoryExtension({ ...memoryHost, store: new VolatileStore() }),
+	proseExtension(proseHost),
+];
+
+const recognizingExtensions = () => [
+	tracedSecretsExtension(),
+	promisesExtension(promisesHost),
+	mockedMcpExtension(),
+	compactionExtension(compactionHost),
+	memoryExtension({
+		...memoryHost,
+		store: new VolatileStore(),
+		recognize: () => new Map([["headline", 0.9]]),
+	}),
+	proseExtension(proseHost),
+];
+
+const failingRecognitionExtensions = () => [
+	tracedSecretsExtension(),
+	promisesExtension(promisesHost),
+	mockedMcpExtension(),
+	compactionExtension(compactionHost),
+	memoryExtension({
+		...memoryHost,
+		store: new VolatileStore(),
+		recognize: () => Promise.reject(new Error("timed out")),
+	}),
 	proseExtension(proseHost),
 ];
 
@@ -57,6 +84,11 @@ let turn = 0;
 const sent: string[] = [];
 let server: Server;
 let runCase: typeof import("./runner.ts").runCase;
+
+const TARGET: CataloguedChoice = {
+	provider: "digitalocean",
+	model: "glm-5.3-flash",
+};
 
 function chunk(content: string): string {
 	return `data: ${JSON.stringify({
@@ -137,7 +169,7 @@ describe("a case runs against a scripted model", () => {
 				checks: CHECKS,
 				system: "answer in lisptc.",
 			},
-			{ provider: "digitalocean", model: "stub" },
+			TARGET,
 		);
 
 		expect(result.halted).toBe(true);
@@ -154,7 +186,7 @@ describe("a case runs against a scripted model", () => {
 		expect(result.grade).toBe("degraded");
 		expect(result.outputTokens).toBe(100);
 		expect(result.inputTokens).toBe(100);
-		expect(result.model).toBe("stub");
+		expect(result.model).toBe(TARGET.model);
 		expect(result.provider).toBe("digitalocean");
 	});
 
@@ -172,7 +204,7 @@ describe("a case runs against a scripted model", () => {
 					'(defcheck prelude-ran (eventually (called "memory/remember")))',
 				system: "answer in lisptc.",
 			},
-			{ provider: "digitalocean", model: "stub" },
+			TARGET,
 		);
 
 		expect(result.checks[0]).toMatchObject({
@@ -199,7 +231,7 @@ describe("a case runs against a scripted model", () => {
 					checks: "(defcheck stops (within 6 (halted)))",
 					system: "answer in lisptc.",
 				},
-				{ provider: "digitalocean", model: "stub" },
+				TARGET,
 			),
 		).rejects.toThrow(/prelude/);
 	});
@@ -221,7 +253,7 @@ describe("a case runs against a scripted model", () => {
 				checks: "(defcheck stops (within 6 (halted)))",
 				system: "answer in lisptc.",
 			},
-			{ provider: "digitalocean", model: "stub" },
+			TARGET,
 		);
 
 		expect(sent[0]).toContain("browser_navigate, not navigate");
@@ -243,7 +275,7 @@ describe("a case runs against a scripted model", () => {
 				checks: "(defcheck stops (within 6 (halted)))",
 				system: "answer in lisptc.",
 			},
-			{ provider: "digitalocean", model: "stub" },
+			TARGET,
 		);
 
 		const fired = entriesAt(result, "memory");
@@ -260,6 +292,87 @@ describe("a case runs against a scripted model", () => {
 		}
 	});
 
+	test("the memory system's scores and the memories it fired land before the step that read them", async () => {
+		turn = 0;
+		const result = await runCase(
+			{
+				min: 4,
+				max: 8,
+				extensions: recognizingExtensions,
+				mocks: { servers: { playwright } },
+				prelude: `(memory/remember "headline" "the headline is on the page" :when "the user wants the headline")`,
+				seed: [{ user: "open hyko.ai and tell me the headline" }],
+				checks: "(defcheck stops (within 6 (halted)))",
+				system: "answer in lisptc.",
+			},
+			TARGET,
+		);
+
+		const [recognized] = entriesAt(result, "recognized");
+		expect(result.transcript[recognized]).toMatchObject({
+			value: {
+				message: "open hyko.ai and tell me the headline",
+				scores: { headline: 0.9 },
+				fired: [{ key: "headline", on: "when" }],
+			},
+			content: expect.stringContaining(
+				"fired headline: the headline is on the page",
+			),
+		});
+		expect(recognized).toBeLessThan(firstAssistant(result));
+		expect(entriesAt(result, "memory")).toEqual([]);
+	});
+
+	test("a fired memory lands in the transcript as the developer message the model read", async () => {
+		turn = 0;
+		const result = await runCase(
+			{
+				min: 4,
+				max: 8,
+				extensions: recognizingExtensions,
+				mocks: { servers: { playwright } },
+				prelude: `(memory/remember "headline" "the headline is on the page" :when "the user wants the headline")`,
+				seed: [{ user: "open hyko.ai and tell me the headline" }],
+				checks: "(defcheck stops (within 6 (halted)))",
+				system: "answer in lisptc.",
+			},
+			TARGET,
+		);
+
+		const noted = result.transcript.findIndex(
+			(line) => line.role === "system" && line.source === "memory:headline",
+		);
+		expect(result.transcript[noted]).toMatchObject({
+			content: expect.stringContaining("the headline is on the page"),
+		});
+		expect(noted).toBeLessThan(firstAssistant(result));
+	});
+
+	test("a failed recognition lands in the transcript with its error", async () => {
+		turn = 0;
+		const result = await runCase(
+			{
+				min: 4,
+				max: 8,
+				extensions: failingRecognitionExtensions,
+				mocks: { servers: { playwright } },
+				prelude: `(memory/remember "headline" "the headline is on the page" :when "the user wants the headline")`,
+				seed: [{ user: "open hyko.ai and tell me the headline" }],
+				checks: "(defcheck stops (within 6 (halted)))",
+				system: "answer in lisptc.",
+			},
+			TARGET,
+		);
+
+		const [recognized] = entriesAt(result, "recognized");
+		expect(result.transcript[recognized]).toMatchObject({
+			value: { scores: {}, error: "timed out" },
+			content: "failed: timed out",
+		});
+		expect(recognized).toBeLessThan(firstAssistant(result));
+		expect(entriesAt(result, "memory")).toEqual([]);
+	});
+
 	test("a memory the halting step fires lands after the halting step", async () => {
 		turn = 0;
 		const result = await runCase(
@@ -273,11 +386,16 @@ describe("a case runs against a scripted model", () => {
 				checks: "(defcheck stops (within 6 (halted)))",
 				system: "answer in lisptc.",
 			},
-			{ provider: "digitalocean", model: "stub" },
+			TARGET,
 		);
 
 		expect(result.halted).toBe(true);
 		expect(result.transcript.at(-1)).toMatchObject({
+			role: "system",
+			source: "memory:headline-step",
+			content: expect.stringContaining("answer with the headline"),
+		});
+		expect(result.transcript.at(-2)).toMatchObject({
 			role: "entry",
 			kind: "memory",
 			value: {
@@ -286,7 +404,7 @@ describe("a case runs against a scripted model", () => {
 				on: "step",
 			},
 		});
-		expect(result.transcript.at(-2)).toMatchObject({
+		expect(result.transcript.at(-3)).toMatchObject({
 			role: "assistant",
 			content: "the headline is: Build AI workflows visually.",
 		});
@@ -305,7 +423,7 @@ describe("a case runs against a scripted model", () => {
 				checks: "(defcheck stops (within 6 (halted)))",
 				system: "answer in lisptc.",
 			},
-			{ provider: "digitalocean", model: "stub" },
+			TARGET,
 		);
 
 		const [fired] = entriesAt(result, "memory");
@@ -327,7 +445,7 @@ describe("a case runs against a scripted model", () => {
 				checks: '(defcheck never-searches (never (called "search-mcps")))',
 				system: "answer in lisptc.",
 			},
-			{ provider: "digitalocean", model: "stub" },
+			TARGET,
 		);
 
 		expect(result.checks[0]).toMatchObject({
@@ -366,6 +484,7 @@ describe("the gate scores a case instead of failing on any miss", () => {
 				name: `check-${index}`,
 				verdict,
 			})),
+			system: "",
 			transcript: [],
 		};
 	}

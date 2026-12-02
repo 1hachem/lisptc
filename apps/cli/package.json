@@ -15,7 +15,7 @@
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "repl": "node --no-warnings --experimental-transform-types src/main.ts repl",
-    "repl:attach": "node --no-warnings --experimental-transform-types src/main.ts repl --attach",
+    "repl:attach": "node --no-warnings --experimental-transform-types --env-file-if-exists=../../.env src/main.ts repl --attach",
     "repl:kill": "node --no-warnings --experimental-transform-types src/main.ts repl --kill",
     "tui": "bun src/main.ts"
   },

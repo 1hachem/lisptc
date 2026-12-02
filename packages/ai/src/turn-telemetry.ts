@@ -3,28 +3,35 @@ import type { Middleware } from "@repo/interpreter/hooks";
 import { llmSlot } from "@repo/interpreter/observe";
 import type {
 	AgentEnd,
-	AgentStep,
 	AgentTurn,
 	SessionHooks,
-	StepVerdict,
 	TurnContext,
 } from "@repo/interpreter/session";
-import type { Received } from "@repo/shared/journal";
+import { recognizedKind } from "@repo/journal-catalog/memory";
+import type { Entry, Received } from "@repo/shared/journal";
 import {
 	captureException,
 	captureLlmCall,
+	captureRecognition,
 	captureReplEval,
 	captureTurn,
 	type TraceContext,
 } from "./telemetry.ts";
 
+interface EvaluatedStep {
+	readonly step: number;
+	readonly code: string;
+	readonly output: string;
+	readonly error: boolean;
+	readonly failed: boolean;
+	readonly latencyMs: number;
+}
+
 export interface TurnTelemetry {
 	readonly turnStart: Middleware<[TurnContext], Eval<void>>;
 	readonly received: Middleware<[TurnContext, Received], Eval<void>>;
-	readonly stepEnd: Middleware<
-		[AgentTurn, AgentStep, StepVerdict],
-		StepVerdict
-	>;
+	readonly stepEnd: (step: EvaluatedStep) => void;
+	readonly entry: (entry: Entry) => void;
 	readonly settled: Middleware<[AgentTurn, AgentEnd], void>;
 }
 
@@ -46,7 +53,7 @@ export function turnTelemetry(
 				throw err;
 			}
 		},
-		stepEnd: (turn, step, verdict, next) => {
+		stepEnd: (step) => {
 			captureReplEval(trace, {
 				step: step.step,
 				source: step.code,
@@ -54,7 +61,25 @@ export function turnTelemetry(
 				error: step.error || step.failed,
 				latencyMs: step.latencyMs,
 			});
-			return next(turn, step, verdict);
+		},
+		entry: (entry) => {
+			if (entry.kind !== recognizedKind.name) return;
+			const recognized = recognizedKind.schema.safeParse(entry.value).data;
+			if (recognized === undefined) return;
+			const { message, scores, fired, error, failedAreas, latencyMs } =
+				recognized;
+			captureRecognition(trace, {
+				message,
+				scores,
+				fired: (fired ?? []).map((memory) => memory.key),
+				...(error === undefined ? {} : { error }),
+				...(failedAreas === undefined ? {} : { failedAreas }),
+				...(latencyMs === undefined ? {} : { latencyMs }),
+			});
+			if (error !== undefined)
+				console.warn(
+					`[memory] recognition failed in thread ${trace.threadId} after ${latencyMs ?? "?"}ms: ${error}`,
+				);
 		},
 		settled: (turn, end, next) => {
 			if (end.failure && !end.failure.cancelled)
