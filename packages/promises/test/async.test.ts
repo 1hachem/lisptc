@@ -72,15 +72,6 @@ describe("a promise from a builtin suspends the evaluator", () => {
 			),
 		).toBe("done");
 	});
-
-	it("lets the event loop turn during one eval", async () => {
-		let ticked = false;
-		setTimeout(() => {
-			ticked = true;
-		}, 0);
-		await evAsync("(slow 1)");
-		expect(ticked).toBe(true);
-	});
 });
 
 describe("a rejected promise is an ordinary Lisp error", () => {
@@ -197,11 +188,11 @@ describe("a promise is the host's own promise", () => {
 		expect(await evAsync("(await p)", interp)).toBe("7");
 	});
 
-	it("applies its result with no await at all", async () => {
-		const { interp, runs } = starter();
-		await evAsync("(start 7)", interp);
+	it("settles with no await at all", async () => {
+		const { interp } = starter();
+		await evAsync("(setq p (start 7))", interp);
 		await evAsync("(slow 1)", interp);
-		expect(runs()).toBe(1);
+		expect(await evAsync("(promise-state p)", interp)).toBe(":fulfilled");
 	});
 
 	it("drops a settled promise from (promises)", async () => {
@@ -233,6 +224,54 @@ describe("a promise is the host's own promise", () => {
 			),
 		).toContain(":rejected");
 	});
+
+	it("times out an await when the promise does not settle within its limit", async () => {
+		const interp = interpWithSlow();
+		interp.def(
+			"hang",
+			0,
+			"(hang)",
+			"Return a promise that never settles.",
+			z.tuple([]),
+			() => interp.async.start(() => new Promise(() => {})),
+		);
+		await expect(evAsync("(await (hang) 10)", interp)).rejects.toThrow(
+			/await timed out: 10/,
+		);
+	});
+
+	it("aborts a started promise on cancel, and refuses to cancel a derived one", async () => {
+		const interp = interpWithSlow();
+		let aborted = false;
+		interp.def(
+			"cancellable",
+			0,
+			"(cancellable)",
+			"Return a promise backed by an abort signal.",
+			z.tuple([]),
+			() =>
+				interp.async.start(
+					(signal) =>
+						new Promise((resolve) => {
+							signal.addEventListener("abort", () => {
+								aborted = true;
+								resolve("stopped");
+							});
+						}),
+				),
+		);
+		expect(await evAsync("(setq p (cancellable)) (cancel p)", interp)).toBe(
+			"t",
+		);
+		expect(aborted).toBe(true);
+		expect(await evAsync("(length (promises))", interp)).toBe("0");
+		expect(
+			await evAsync(
+				"(setq derived (promise-all (list (cancellable)))) (cancel derived)",
+				interp,
+			),
+		).toBe("nil");
+	});
 });
 
 describe("a promise built-in stands on its own", () => {
@@ -261,17 +300,17 @@ describe("a promise built-in stands on its own", () => {
 	});
 
 	it("absorbs a rejection nobody awaited", async () => {
-		const interp = bare();
-		const promise = runSync(interp, "(start-doomed)") as LispPromise;
+		const interp = interpWithSlow();
+		runSync(interp, "(setq p (boom-later))");
 		await new Promise((resolve) => setTimeout(resolve, 10));
-		expect(interp.async.stateOf(promise)).toBe("rejected");
+		expect(str(runSync(interp, "(promise-state p)"))).toBe(":rejected");
 	});
 
 	it("is cancellable by the host that dropped the interp", () => {
-		const interp = bare();
-		const promise = runSync(interp, "(start-doomed)") as LispPromise;
-		expect(interp.async.pending()).toContain(promise);
+		const interp = interpWithSlow();
+		runSync(interp, "(boom-later)");
+		expect(str(runSync(interp, "(length (promises))"))).toBe("1");
 		interp.dispose();
-		expect(interp.async.pending()).toHaveLength(0);
+		expect(str(runSync(interp, "(length (promises))"))).toBe("0");
 	});
 });

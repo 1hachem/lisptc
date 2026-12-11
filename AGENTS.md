@@ -397,6 +397,17 @@ instead; their own `AGENTS.md` says so.
 A package with shared test helpers has them in `test/helpers.ts`, and a test
 should use them rather than assembling the world by hand.
 
+Drive a unit from outside — Lisp through the REPL, or an outer interface (UI,
+chat loop, HTTP route, Convex `api`, LSP or MCP) — never by calling an internal
+TypeScript helper directly. Write tests declaratively (inputs in, observable
+outputs and external effects asserted), and keep only edge cases, failure paths,
+regressions and foundational behaviours; drop trivial happy paths that merely
+restate their input or acknowledge a request.
+
+`task check:tests` judges each added or changed test case with Jev and fails
+any that is heavily mocked, set up so it cannot fail, pins the implementation,
+or is too trivial.
+
 **A test pins behaviour, never the implementation.** It drives what a caller
 drives: Lisp through the REPL, a module through its exports, a component
 through what a user does to it, a Convex function through `api`. It asserts what
@@ -406,7 +417,7 @@ behaviour leaves every test green.
 
 So a test does not assert the wording of a prompt or a message, a field or id
 the caller never reads, a raw row, a `data-*` attribute, a class name, the shape
-of the markup, or what a fake was handed and how often. It does not compare a
+of the markup, or that a mock, spy or callback was called and with what. It does not compare a
 constant with itself, or compute the expected value the way the code does. When
 a behaviour can only be seen through one of those, it lacks a public surface,
 and that is what to add. A test's title says what its body checks.
@@ -456,6 +467,8 @@ pnpm repl                    # turbo run repl (run the interpreter REPL directly
 
 task check:agents            # judge the AGENTS.md prose a PR adds (needs the /actions/agents-md secrets)
 task check:agents -- --all   # sweep every AGENTS.md, not just the ones a PR changed
+task check:tests             # judge the test cases a PR adds or changes (needs the /actions/agents-md secrets)
+task check:tests -- --all    # judge every test case; --json <path> writes each verdict
 task up                      # run the whole stack on the local k3s under tilt, in lisptc-dev, with live reload
 task test                    # the vitest suites and the nix flake checks together
 task test:nix                # the nix flake checks, the ptcfmt formatter test included
