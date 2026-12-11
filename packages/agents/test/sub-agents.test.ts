@@ -222,6 +222,12 @@ describe("spawn", () => {
 		).toBe('"42"');
 	});
 
+	test("with :chat :fork asks the host to fork the parent conversation", async () => {
+		const { run, threads } = world();
+		await run('(spawn "s" :prompt "p" :chat :fork)');
+		expect(threads.spawned[0]?.chat).toEqual({ from: "fork" });
+	});
+
 	test("with :prompt saves nothing", async () => {
 		const { run, folder } = world();
 		await run('(spawn "scratch" :prompt "p")');

@@ -83,7 +83,7 @@ describe("the desktop socket", () => {
 		expect(registry.for(user).connected()).toBe(false);
 	});
 
-	it("keeps a desktop that keeps pinging", async () => {
+	it("keeps a desktop that keeps pinging and answers each ping with a pong", async () => {
 		const { registry, sockets, socket, say, signIn, pass } = world();
 		await signIn();
 		for (let beat = 0; beat < 5; beat += 1) {
@@ -93,5 +93,6 @@ describe("the desktop socket", () => {
 		}
 		expect(socket.closed).toBeUndefined();
 		expect(registry.for(user).connected()).toBe(true);
+		expect(socket.sent.filter((m) => m.type === "pong")).toHaveLength(5);
 	});
 });

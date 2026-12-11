@@ -45,7 +45,7 @@ const QUESTIONS = {
 		criteria: {
 			true: "It reaches past the surface the unit's callers use into its internals, or asserts what no caller can observe: a private field, an intermediate state, an internal data shape, incidental wording or markup, or what a collaborator inside the unit was handed",
 			false:
-				"It drives the unit through the surface its callers use and asserts only what those callers observe, including the calls the unit makes on what lies outside it",
+				"It drives the unit through the surface its callers use and asserts only what those callers observe, including effects recorded on an external port or in-memory store stand-in",
 		},
 	},
 	too_trivial: {

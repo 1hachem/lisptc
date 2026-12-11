@@ -149,6 +149,19 @@ describe("threads", () => {
 		).toBe("41\n");
 	});
 
+	test("never evict a running thread", async () => {
+		const world = new World();
+		const threads = world.threads({ maxLive: 1 });
+		const open = gate();
+		const running = await threads.get("a").post(user("hold"));
+		await vi.waitFor(() => expect(model.calls).toHaveLength(1));
+		threads.get("b");
+		threads.get("c");
+		open();
+		expect(await running.ended).toEqual({ answer: "done." });
+		expect(world.opened).toEqual(["a"]);
+	});
+
 	test("send a reply to its return address three levels down", async () => {
 		const world = new World();
 		family(world);
@@ -270,6 +283,25 @@ describe("threads", () => {
 		expect(await sibling.ended).toEqual({ answer: "done." });
 	});
 
+	test("cancel a thread's turn and every descendant's, including queued posts", async () => {
+		const world = new World();
+		family(world);
+		const threads = world.threads();
+		const open = gate();
+		const root = await threads.get("root").post(user("lead"));
+		const grand = await threads.get("grand").post(user("dig"));
+		await vi.waitFor(() => expect(model.calls).toHaveLength(2));
+		const queued = await threads.get("grand").post(user("next"));
+
+		expect(await threads.cancel("root")).toBe(true);
+		open();
+
+		expect(await root.ended).toEqual(CANCELLED);
+		expect(await grand.ended).toEqual(CANCELLED);
+		expect(await queued.ended).toEqual(CANCELLED);
+		expect(model.calls).toHaveLength(2);
+	});
+
 	test("tell the parent the user stopped the child that was working for it", async () => {
 		const world = new World();
 		family(world);
@@ -365,6 +397,26 @@ describe("a thread's budget", () => {
 		const again = await threads.get("child").post(user("more"));
 		expect(await again.ended).toMatchObject({
 			stopped: expect.stringContaining("out of steps"),
+		});
+	});
+
+	test("stops a child when its parent runs out of tokens or passes its deadline", async () => {
+		const world = new World();
+		world.lineages.set("root", { limits: { tokens: 10 } });
+		world.lineages.set("child", { parent: "root" });
+		const threads = world.threads();
+		await (await threads.get("root").post(user("spend"))).ended;
+		const child = await threads.get("child").post(user("more"));
+		expect(await child.ended).toMatchObject({
+			stopped: expect.stringContaining("out of tokens"),
+		});
+
+		const timed = new World();
+		timed.lineages.set("root", { limits: { deadline: Date.now() - 1 } });
+		timed.lineages.set("child", { parent: "root" });
+		const expired = await timed.threads().get("child").post(user("late"));
+		expect(await expired.ended).toMatchObject({
+			stopped: expect.stringContaining("past its deadline"),
 		});
 	});
 

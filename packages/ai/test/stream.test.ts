@@ -3,6 +3,7 @@ import type { ModelDelta } from "@repo/interpreter/session";
 import { DEFAULT_PROVIDER } from "@repo/shared/providers";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { Mail } from "../src/mailbox.ts";
+import { replResultContent } from "../src/repl.ts";
 import type { ChatInput } from "../src/stream.ts";
 import {
 	asking,
@@ -217,6 +218,32 @@ describe("chat stream", () => {
 		const persisted = await recorded(ask, options);
 		expect(persisted[2].content).toContain("PRINTED-LINE");
 		expect(persisted[2].additional_kwargs?.display).toBe("PRINTED-LINE\n");
+	});
+
+	test("a user message's eval result reaches the model as a lisp-repl note and the wire as its own row", async () => {
+		const results = [{ form: "(+ 1 2)", value: "3" }];
+		const messages = await finalMessages(
+			stream({
+				messages: [
+					{ type: "human", content: "(+ 1 2)" },
+					{
+						type: "tool",
+						content: replResultContent("3", false),
+						additional_kwargs: { display: "3\n", results },
+					},
+				],
+			}),
+		);
+
+		expect(sent[0]).toContainEqual({
+			role: "developer",
+			content: expect.stringContaining("the user ran the code"),
+		});
+		expect(messages[1]).toMatchObject({
+			type: "tool",
+			content: "",
+			additional_kwargs: { display: "3\n", results },
+		});
 	});
 
 	test("a step that ends the turn reaches the person and the record as an entry, and never the model", async () => {

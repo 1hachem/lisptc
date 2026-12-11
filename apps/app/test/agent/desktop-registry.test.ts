@@ -147,6 +147,20 @@ describe("the desktop registry", () => {
 });
 
 describe("a desktop reached over its socket", () => {
+	it("carries json-rpc messages both ways over an opened server channel", async () => {
+		const { connect, hostFor } = wire();
+		await connect(user);
+		const channel = await transportOf(hostFor(user));
+		const received: unknown[] = [];
+		channel.onmessage = (message) => received.push(message);
+		await channel.start();
+		await channel.send({ jsonrpc: "2.0", id: 1, method: "tools/list" });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(received).toEqual([
+			{ echo: { jsonrpc: "2.0", id: 1, method: "tools/list" } },
+		]);
+	});
+
 	it("binds a desktop to one account, so another account's machine is never reached", async () => {
 		const { connect, hostFor } = wire();
 		const desktop = await connect(user);

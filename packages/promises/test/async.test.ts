@@ -224,6 +224,54 @@ describe("a promise is the host's own promise", () => {
 			),
 		).toContain(":rejected");
 	});
+
+	it("times out an await when the promise does not settle within its limit", async () => {
+		const interp = interpWithSlow();
+		interp.def(
+			"hang",
+			0,
+			"(hang)",
+			"Return a promise that never settles.",
+			z.tuple([]),
+			() => interp.async.start(() => new Promise(() => {})),
+		);
+		await expect(evAsync("(await (hang) 10)", interp)).rejects.toThrow(
+			/await timed out: 10/,
+		);
+	});
+
+	it("aborts a started promise on cancel, and refuses to cancel a derived one", async () => {
+		const interp = interpWithSlow();
+		let aborted = false;
+		interp.def(
+			"cancellable",
+			0,
+			"(cancellable)",
+			"Return a promise backed by an abort signal.",
+			z.tuple([]),
+			() =>
+				interp.async.start(
+					(signal) =>
+						new Promise((resolve) => {
+							signal.addEventListener("abort", () => {
+								aborted = true;
+								resolve("stopped");
+							});
+						}),
+				),
+		);
+		expect(await evAsync("(setq p (cancellable)) (cancel p)", interp)).toBe(
+			"t",
+		);
+		expect(aborted).toBe(true);
+		expect(await evAsync("(length (promises))", interp)).toBe("0");
+		expect(
+			await evAsync(
+				"(setq derived (promise-all (list (cancellable)))) (cancel derived)",
+				interp,
+			),
+		).toBe("nil");
+	});
 });
 
 describe("a promise built-in stands on its own", () => {

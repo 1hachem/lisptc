@@ -268,6 +268,38 @@ describe("a sub-agent's conversation", () => {
 		await mount();
 		expect(shown().startsWith("on it")).toBe(true);
 	});
+
+	test("opens on the request its parent sent, keeping other system events inside the turn", async () => {
+		chatDoc({ parentChatId: "parent-1" });
+		stored([
+			{
+				type: "human",
+				wireId: "p",
+				content: "check the logs",
+				kwargs: { source: "agent:parent" },
+			},
+			ai("a", "starting"),
+			{
+				type: "human",
+				wireId: "t",
+				content: "tick",
+				kwargs: { source: "timer" },
+			},
+			ai("b", "still going"),
+		]);
+		await mount();
+		expect(inOrder("check the logs", "starting", "still going")).toBe(true);
+	});
+
+	test("opens on the briefing prompt it was spawned with", async () => {
+		chatDoc({
+			parentChatId: "parent-1",
+			agent: { name: "scout", prompt: "inspect the auth flow" },
+		});
+		stored([ai("a", "found it")]);
+		await mount();
+		expect(inOrder("inspect the auth flow", "found it")).toBe(true);
+	});
 });
 
 describe("a form the user ran from the input", () => {

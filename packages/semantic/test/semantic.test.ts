@@ -76,6 +76,19 @@ describe("predicates on one value", () => {
 });
 
 describe("%p and %score", () => {
+	it("returns the judged probability and maps a value onto its rubric levels", async () => {
+		const { ev: evP } = judging(() => yes(0.73));
+		expect(await evP('(%p "the server returned 500" "an outage")')).toBe(
+			"0.73",
+		);
+		const { ev: evScore } = judging(() => rated(2));
+		expect(
+			await evScore(
+				'(%score "checkout fails for half of users" "urgency" \'("low" "medium" "high"))',
+			),
+		).toBe("2.0");
+	});
+
 	it("refuses a rubric of one level", async () => {
 		const { failure } = judging(() => rated(0));
 		expect(await failure('(%score "x" "urgency" \'("only"))')).toContain(

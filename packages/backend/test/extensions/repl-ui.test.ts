@@ -176,6 +176,27 @@ describe("driving the view", () => {
 		r.reset();
 		expect((await r.invokeUi("a1")).model).toMatch(/no such ui action/);
 	});
+
+	it("expires a forgotten view in the view store and ignores clicks on its controls", async () => {
+		const expired: string[] = [];
+		const r = memoryRepl(
+			modelFacing(undefined, undefined, undefined, {
+				put: () => undefined,
+				expire: (id) => {
+					expired.push(id);
+				},
+			}),
+		);
+		const first = await r.evalOutput(
+			'(setq v (ui/button "go" (lambda () (ui/render (ui/text "ran"))))) (ui/render v)',
+		);
+		const viewId = (shownView(first) as { viewId: string }).viewId;
+		await r.evalOutput("(ui/forget v)");
+		const out = await r.invokeUi("a1");
+		expect(expired).toContain(viewId);
+		expect(out.failed).toBe(false);
+		expect(shownView(out)).toBeUndefined();
+	});
 });
 
 describe("handing a turn back to the agent", () => {

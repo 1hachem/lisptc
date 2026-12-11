@@ -224,6 +224,19 @@ describe("tables", () => {
 			},
 		});
 	});
+
+	it("keeps only the named columns, in the order given", () => {
+		const { view } = render(
+			`${ROWS} (ui/render (ui/table rows :columns '("title")))`,
+		);
+		expect(view).toMatchObject({
+			tag: "table",
+			props: {
+				columns: ["title"],
+				rows: [{ title: "a" }, { title: "b" }],
+			},
+		});
+	});
 });
 
 describe("the display widgets", () => {
@@ -410,6 +423,15 @@ describe("actions", () => {
 			),
 		).toBe('"rendered row, 3 elements, 2 actions"');
 	});
+
+	it("runs an :on-change handler with the control's new value", async () => {
+		const { surface, interp } = render(`
+			(setq picked "")
+			(ui/render (ui/select '("low" "high") :name "p" :on-change (lambda (v) (setq picked (cdr (assoc "p" v))))))
+		`);
+		await surface.invoke("a1", { p: "high" });
+		expect(str(runSync(interp, "(identity picked)"))).toBe('"high"');
+	});
 });
 
 describe("handing a turn back to the agent", () => {
@@ -446,6 +468,16 @@ describe("handing a turn back to the agent", () => {
 			props: { text: "working…" },
 		});
 		expect(ui.takeRequests()).toEqual([{ source: "a1", content: "do it" }]);
+	});
+
+	it("joins multiple arguments to ui/send into one request", async () => {
+		const { surface, ui } = render(
+			'(ui/render (ui/button "go" (lambda () (ui/send "item" 42 "ready"))))',
+		);
+		await click(surface, ui, "a1");
+		expect(ui.takeRequests()).toEqual([
+			{ source: "a1", content: "item 42 ready" },
+		]);
 	});
 
 	it("caps a message rather than letting a handler post an essay", async () => {

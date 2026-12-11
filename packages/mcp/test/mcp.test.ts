@@ -402,6 +402,13 @@ describe("a load runs in the background", () => {
 		expect(await evalStr(interp, "(list-mcps)")).not.toContain("degraded");
 		expect(await evalStr(interp, "(list-tools)")).not.toContain("degraded");
 	});
+
+	it("cancelling an in-flight load rejects it and leaves no server behind", async () => {
+		const pending = start(interp, loadForm("cancelled", 2000));
+		expect(interp.async.cancel(pending)).toBe(true);
+		await expect(pending).rejects.toThrow();
+		expect(await evalStr(interp, "(list-mcps)")).not.toContain("cancelled");
+	});
 });
 
 describe("core interpreter (no mcp extension)", () => {

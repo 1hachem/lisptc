@@ -149,4 +149,36 @@ describe("a token left over from another deployment", () => {
 		);
 		expect(await verifyToken(token)).toEqual({ signed: false, forged: true });
 	});
+
+	test("reads as forged when no key here signed it", async () => {
+		const { SignJWT, generateKeyPair } = await import("jose");
+		const { privateKey } = await generateKeyPair("RS256", {
+			extractable: true,
+		});
+		const token = await new SignJWT({ sub: "user-1" })
+			.setProtectedHeader({ alg: "RS256", kid: "unknown" })
+			.setIssuer(ORIGIN)
+			.setAudience("convex")
+			.setExpirationTime("5m")
+			.sign(privateKey);
+		expect(await verifyToken(token)).toEqual({ signed: false, forged: true });
+	});
+
+	test("is not forged once it has expired or before it is valid", async () => {
+		const expired = await sign({ sub: "user-1" }, (jwt) =>
+			jwt.setExpirationTime(Math.floor(Date.now() / 1000) - 60),
+		);
+		expect(await verifyToken(expired)).toEqual({
+			signed: false,
+			forged: false,
+		});
+
+		const future = await sign({ sub: "user-1" }, (jwt) =>
+			jwt.setNotBefore(Math.floor(Date.now() / 1000) + 60),
+		);
+		expect(await verifyToken(future)).toEqual({
+			signed: false,
+			forged: false,
+		});
+	});
 });

@@ -1,4 +1,4 @@
-import { ConversationInterpreter } from "@repo/interpreter/conversation";
+import { ConversationInterpreter, note } from "@repo/interpreter/conversation";
 import { StepHold } from "@repo/interpreter/errors";
 import { bufferSink } from "@repo/interpreter/journal";
 import { boot, type Interp, runSync } from "@repo/interpreter/lisp";
@@ -96,6 +96,37 @@ describe("a load that needs a login", () => {
 			});
 			expect(unansweredAsks(asksOf(buffer))).toEqual([]);
 			expect(asksOf(buffer).answered?.[ask.id]?.accepted).toBe(false);
+		} finally {
+			detach();
+		}
+	});
+
+	it("records an approved login and tells the model to load the server again", async () => {
+		const { interp, hooks } = session();
+		const buffer = bufferSink();
+		const detach = interp.journal.pipe(buffer);
+		try {
+			await Promise.resolve()
+				.then(() =>
+					runSync(
+						interp,
+						'(load-mcp :name "acme" :url "https://acme.example/mcp")',
+					),
+				)
+				.catch(() => undefined);
+			const [ask] = asksOf(buffer).open ?? [];
+			const approval = ask?.choices.find((c) => c.accepts);
+			if (ask === undefined || approval === undefined)
+				throw new Error("no approving choice");
+			await hooks.invoke.run(() => Promise.reject(new Error("unhandled")), {
+				interp,
+				...approval.answer,
+			});
+			expect(unansweredAsks(asksOf(buffer))).toEqual([]);
+			expect(asksOf(buffer).answered?.[ask.id]?.accepted).toBe(true);
+			expect(buffer.collect(note).at(-1)?.content).toContain(
+				'(load-mcp "acme")',
+			);
 		} finally {
 			detach();
 		}
