@@ -390,35 +390,16 @@ instead; their own `AGENTS.md` says so.
 A package with shared test helpers has them in `test/helpers.ts`, and a test
 should use them rather than assembling the world by hand.
 
-**A test is translated from a spec, never written on an agent's own
-initiative.** The human writes the spec under `specs/`. Each acceptance
-scenario in it becomes exactly one test, and each test realises exactly one
-scenario. The `describe` names the spec's directory and user story, and the
-test's title is the scenario's number and its Given/When/Then. An agent adds
-nothing around that: no test for a helper it wrote, no test to cover a branch,
-no test a scenario does not ask for. A behaviour worth pinning that no spec
-states is a gap in the spec. Tell the user, and do not write the test.
+Drive a unit from outside — Lisp through the REPL, or an outer interface (UI,
+chat loop, HTTP route, Convex `api`, LSP or MCP) — never by calling an internal
+TypeScript helper directly. Write tests declaratively (inputs in, observable
+outputs and external effects asserted), and keep only edge cases, failure paths,
+regressions and foundational behaviours; drop trivial happy paths that merely
+restate their input or acknowledge a request.
 
-Only two kinds of test stay. Lisp source run through the REPL, with the value
-or the error it gives asserted. An interface driven from outside, the UI, the
-chat loop, an HTTP route, a Convex function through `api`, the LSP or MCP
-protocol, with what its caller sees asserted. A test that calls a TypeScript
-function directly is neither.
-
-A test checks what a human would check, at the level they see it, so the code
-under it can change freely. The preferred shape is declarative: give the
-system configuration or Lisp source, and assert its outputs and effects. Use
-it whenever the surface allows. A test earns its place as an edge case, a
-foundational behaviour or a regression. A happy path whose output restates its
-input is too trivial to keep. Core language semantics through the interpreter,
-arithmetic included, are foundational and never trivial. A route that merely
-answers, a status or an acknowledgement, is left to end-to-end checks on the
-pull request preview.
-
-`task check:tests` puts each test case a PR adds or changes before Jev, and
-fails one that is heavily mocked, set up so it cannot fail, pins the
-implementation, or is too trivial. CI runs it on every pull request that
-touches a test.
+`task check:tests` judges each added or changed test case with Jev and fails
+any that is heavily mocked, set up so it cannot fail, pins the implementation,
+or is too trivial.
 
 **A test pins behaviour, never the implementation.** It drives what a caller
 drives: Lisp through the REPL, a module through its exports, a component

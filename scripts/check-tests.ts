@@ -1,10 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { providerSpecs } from "@repo/env/providers";
+import { jev } from "@repo/models/providers";
 import ts from "typescript";
 
-const ENDPOINT = "https://openrouter.ai/api/alpha/decisions";
-const MODEL = "~typesafe/jev-latest";
 const JOBS = 8;
 const ATTEMPTS = 4;
 const BACKOFF_MS = 800;
@@ -212,58 +211,51 @@ function inScope(all: boolean, base: string): Case[] {
 		});
 }
 
-async function decide(
-	apiKey: string,
-	c: Case,
-): Promise<Record<Verdict, number>> {
-	const body = JSON.stringify({
-		model: MODEL,
-		state: {
-			test_purpose: PURPOSE,
-			test: {
-				file: c.file,
-				suite: c.suite.join(" > "),
-				title: c.title,
-				setup: c.setup,
-				body: c.body,
-			},
-		},
-		questions: QUESTIONS,
-	});
+function retryableStatus(error: unknown): boolean {
+	if (typeof error !== "object" || error === null) return false;
+	const status =
+		(error as { status?: unknown; statusCode?: unknown }).status ??
+		(error as { statusCode?: unknown }).statusCode;
+	return typeof status === "number" && RETRYABLE.has(status);
+}
+
+async function decide(c: Case): Promise<Record<Verdict, number>> {
 	for (let attempt = 1; ; attempt++) {
-		const res = await fetch(ENDPOINT, {
-			method: "POST",
-			headers: {
-				authorization: `Bearer ${apiKey}`,
-				"content-type": "application/json",
-			},
-			body,
-		});
-		if (res.ok) {
-			const { answers } = (await res.json()) as {
-				answers: Record<string, { noul?: number }>;
-			};
+		try {
+			const { answers } = await jev.judge({
+				state: {
+					test_purpose: PURPOSE,
+					test: {
+						file: c.file,
+						suite: c.suite.join(" > "),
+						title: c.title,
+						setup: c.setup,
+						body: c.body,
+					},
+				},
+				questions: QUESTIONS,
+			});
 			return Object.fromEntries(
 				Object.keys(QUESTIONS).map((id) => {
-					const noul = answers[id]?.noul;
-					if (typeof noul !== "number") throw new Error(`no answer to ${id}`);
-					return [id, noul];
+					const answer = answers[id];
+					if (answer?.type !== "noul") throw new Error(`no answer to ${id}`);
+					return [id, answer.noul];
 				}),
 			) as Record<Verdict, number>;
+		} catch (error) {
+			if (!retryableStatus(error) || attempt >= ATTEMPTS) throw error;
+			await new Promise((r) => setTimeout(r, BACKOFF_MS * 2 ** (attempt - 1)));
 		}
-		if (!RETRYABLE.has(res.status) || attempt >= ATTEMPTS)
-			throw new Error(`${res.status} ${await res.text()}`);
-		await new Promise((r) => setTimeout(r, BACKOFF_MS * 2 ** (attempt - 1)));
 	}
 }
 
-async function judgeAll(apiKey: string, cases: Case[]): Promise<Judged[]> {
+async function judgeAll(cases: Case[]): Promise<Judged[]> {
 	const judged: Judged[] = [];
 	let next = 0;
 	const worker = async () => {
 		while (next < cases.length) {
 			const c = cases[next++];
-			judged.push({ ...c, answers: await decide(apiKey, c) });
+			judged.push({ ...c, answers: await decide(c) });
 			if (judged.length % 100 === 0)
 				console.error(`judged ${judged.length}/${cases.length}`);
 		}
@@ -289,8 +281,7 @@ function report(j: Judged): string {
 	return `${j.file}:${j.line}  ${j.title}\n    ${flagged.join(", ")}`;
 }
 
-const apiKey = providerSpecs.openrouter.apiKey;
-if (!apiKey) {
+if (!providerSpecs.openrouter.apiKey) {
 	console.error(
 		"No OPENROUTER_API_KEY. Run it as `task check:tests`, which fetches the key from Infisical.",
 	);
@@ -306,7 +297,7 @@ if (cases.length === 0) {
 	process.exit(0);
 }
 
-const judged = await judgeAll(apiKey, cases);
+const judged = await judgeAll(cases);
 const out = argValue("--json");
 if (out)
 	writeFileSync(out, JSON.stringify(judged.map(({ body, setup, ...j }) => j)));
