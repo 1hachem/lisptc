@@ -62,7 +62,6 @@
     "@commitlint/types": "^21.2.0",
     "@infisical/sdk": "^5.0.2",
     "@repo/env": "workspace:*",
-    "@repo/models": "workspace:*",
     "@repo/tsconfigs": "workspace:*",
     "@types/istanbul-lib-coverage": "^2.0.6",
     "@types/istanbul-lib-report": "^3.0.3",

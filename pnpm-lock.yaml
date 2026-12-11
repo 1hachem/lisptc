@@ -32,9 +32,6 @@ importers:
       '@repo/env':
         specifier: workspace:*
         version: link:packages/env
-      '@repo/models':
-        specifier: workspace:*
-        version: link:packages/models
       '@repo/tsconfigs':
         specifier: workspace:*
         version: link:packages/tsconfigs

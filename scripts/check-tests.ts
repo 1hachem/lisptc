@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { providerSpecs } from "@repo/env/providers";
-import { jev } from "@repo/models/providers";
 import ts from "typescript";
+import { jev } from "../packages/models/src/providers.ts";
 
 const JOBS = 8;
 const ATTEMPTS = 4;
