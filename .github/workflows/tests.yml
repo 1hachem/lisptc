@@ -7,6 +7,7 @@ on:
       - "**/*.test.tsx"
       - "**/*.spec.ts"
       - "**/*.spec.tsx"
+      - "scripts/check-tests.ts"
 
 concurrency:
   group: tests-${{ github.workflow }}-${{ github.ref }}
