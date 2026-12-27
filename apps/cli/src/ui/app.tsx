@@ -1,70 +1,259 @@
 import { useKeyboard, useRenderer } from "@opentui/react";
+import type { WireMessage } from "@repo/ai";
 import {
-	commandsTyped,
-	type Invocation,
-	parseCommand,
-} from "@repo/shared/commands";
-import { quietly } from "@repo/shared/lisp-quietly";
-import { useCallback, useEffect, useMemo, useState } from "react";
+	type ChatClient,
+	type ChatSessionState,
+	projectSession,
+} from "@repo/chat-client";
+import type { SymbolTable } from "@repo/language-service";
+import type { Toggles } from "@repo/preferences-extension/ports";
+import { commandsTyped } from "@repo/shared/commands";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lispInput } from "../project/preferences.ts";
 import type { ChatRecord } from "../stores/chats.ts";
-import {
-	type ChatSnapshot,
-	currentIntent,
-	feedItems,
-	openAsks,
-	openQuestion,
-} from "../view/chat-feed.ts";
 import { COMMANDS, type TuiCommand } from "../view/commands.ts";
 import type { Session } from "../view/session.ts";
-import { AskPanel } from "./ask.tsx";
+import { createCliChatClient } from "../view/transport.ts";
+import {
+	type AppActionCtx,
+	type AskedState,
+	applyPickedItem,
+	dismissLatestSurface,
+	dismissQueuedSteer,
+	focusLatestView,
+	handleAskKey,
+	handlePickKey,
+	handleQuestionKey,
+	submitDraft,
+} from "./app-controller.ts";
+import {
+	BottomDock,
+	FeedScroll,
+	inputTitleOf,
+	loadPickItems,
+	type Pick,
+	type PickKind,
+	statusLineOf,
+} from "./app-helpers.tsx";
 import { ChatInput } from "./chat-input.tsx";
-import { ChatPicker, CommandMenu } from "./commands.tsx";
-import { Message } from "./message.tsx";
-import { QuestionPanel } from "./question.tsx";
-import { TodoPanel } from "./todo.tsx";
-import { ViewCard } from "./view.tsx";
+import type { PickerItem } from "./commands.tsx";
+import { usePalette } from "./palette.tsx";
 
-const EMPTY: ChatSnapshot = { messages: [], state: "idle" };
+const EMPTY_STATE: ChatSessionState<WireMessage> = {
+	snapshot: { messages: [], state: "idle" },
+	surfaces: projectSession<WireMessage>({ messages: [], state: "idle" }),
+	dismissed: [],
+	hasDismissed: false,
+};
+const NO_SYMBOLS: SymbolTable = new Map();
 
 const KEYS =
-	"enter send · ctrl+enter run quietly · / commands · ctrl+o use the view · ctrl+c stop/quit";
+	"enter send · alt+enter new line · ctrl+enter quiet · tab complete · ↑ recall · / commands · ctrl+t reasoning · ctrl+o view · ctrl+x dismiss · ctrl+c stop";
 
-export interface AppProps {
-	readonly session: Session;
-	readonly first: ChatRecord;
-	readonly model: string;
-	readonly quit: () => void;
+function errorMessage(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
 }
 
-export function App({ session, first, model: initialModel, quit }: AppProps) {
-	const renderer = useRenderer();
-	const [chat, setChat] = useState<ChatRecord>(first);
-	const chatId = chat.id;
-	const [snapshot, setSnapshot] = useState<ChatSnapshot>(EMPTY);
-	const [draft, setDraft] = useState("");
-	const [notice, setNotice] = useState<string | undefined>();
-	const [model, setModel] = useState(initialModel);
-	const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
-	const [selection, setSelection] = useState<{ ask?: string; at: number }>({
-		at: 0,
-	});
-	const [menuAt, setMenuAt] = useState(0);
-	const [picker, setPicker] = useState<string | undefined>();
-	const [found, setFound] = useState<ChatRecord[]>([]);
-	const [pickAt, setPickAt] = useState(0);
-	const [viewFocus, setViewFocus] = useState(false);
-	const [lisp, setLisp] = useState(true);
-	const [asked, setAsked] = useState<{
-		question?: string;
-		at: number;
-		checked: ReadonlySet<number>;
-		typing?: boolean;
-	}>({ at: 0, checked: new Set() });
+interface KeyInput {
+	readonly ctrl?: boolean;
+	readonly name: string;
+	preventDefault(): void;
+}
 
+interface KeyRouter {
+	readonly viewing: boolean;
+	readonly typing: boolean;
+	readonly draft: string;
+	readonly hasPick: boolean;
+	readonly menu: readonly TuiCommand[];
+	readonly menuSelected: number;
+	readonly hasQuestion: boolean;
+	readonly hasAsk: boolean;
+	readonly stopOrQuit: () => void;
+	readonly toggleView: () => void;
+	readonly toggleReasoning: () => void;
+	readonly dismissLatest: () => void;
+	readonly leaveView: () => void;
+	readonly submitQuiet: () => void;
+	readonly onPickKey: (name: string) => void;
+	readonly onMenuMove: (at: number) => void;
+	readonly onMenuFill: (text: string) => void;
+	readonly onQuestionKey: (name: string) => void;
+	readonly onAskKey: (name: string) => void;
+	readonly onEscapeIdle: () => void;
+}
+
+function handleMenuKey(name: string, router: KeyRouter): void {
+	const count = router.menu.length;
+	if (name === "up")
+		router.onMenuMove((router.menuSelected - 1 + count) % count);
+	else if (name === "down")
+		router.onMenuMove((router.menuSelected + 1) % count);
+	else if (name === "tab") {
+		const completed = router.menu[router.menuSelected];
+		if (completed !== undefined) router.onMenuFill(`${completed.name} `);
+	} else if (name === "escape") router.onMenuFill("");
+}
+
+function handleGlobalShortcut(key: KeyInput, router: KeyRouter): boolean {
+	if (!key.ctrl) return false;
+	if (key.name === "c") {
+		router.stopOrQuit();
+		return true;
+	}
+	if (key.name === "o") {
+		router.toggleView();
+		return true;
+	}
+	if (key.name === "t") {
+		router.toggleReasoning();
+		return true;
+	}
+	if (key.name === "x") {
+		router.dismissLatest();
+		return true;
+	}
+	return false;
+}
+
+function routeKey(key: KeyInput, router: KeyRouter): void {
+	if (handleGlobalShortcut(key, router)) return;
+	if (router.viewing) {
+		if (key.name === "escape") router.leaveView();
+		return;
+	}
+	if (
+		router.typing &&
+		((key.ctrl && key.name === "return") || key.name === "linefeed")
+	) {
+		key.preventDefault();
+		router.submitQuiet();
+		return;
+	}
+	if (router.hasPick) {
+		router.onPickKey(key.name);
+		return;
+	}
+	if (router.menu.length > 0) {
+		handleMenuKey(key.name, router);
+		return;
+	}
+	if (router.hasQuestion) {
+		router.onQuestionKey(key.name);
+		return;
+	}
+	if (router.hasAsk) {
+		router.onAskKey(key.name);
+		return;
+	}
+	if (key.name === "escape" && router.typing && router.draft === "") {
+		router.onEscapeIdle();
+	}
+}
+
+function deriveInteraction({
+	sessionState,
+	pick,
+	viewFocus,
+	asked,
+	selection,
+	draft,
+	menuAt,
+}: {
+	readonly sessionState: ChatSessionState<WireMessage>;
+	readonly pick?: Pick;
+	readonly viewFocus: boolean;
+	readonly asked: AskedState;
+	readonly selection: { readonly ask?: string; readonly at: number };
+	readonly draft: string;
+	readonly menuAt: number;
+}) {
+	const { snapshot, surfaces } = sessionState;
+	const settled = !surfaces.status.loading;
+	const items = surfaces.feed;
+	const latestView = [...items].reverse().find((item) => item.kind === "view");
+	const viewing = viewFocus && latestView !== undefined && pick === undefined;
+	const question = surfaces.question;
+	const asking =
+		surfaces.interrupt?.kind === "ask" ? surfaces.interrupt.ask : undefined;
+	const questionState =
+		question !== undefined && asked.question === question.id
+			? asked
+			: { at: 0, checked: new Set<number>() };
+	const questioning =
+		surfaces.interrupt?.kind === "question" && pick === undefined && !viewing
+			? surfaces.interrupt.question
+			: undefined;
+	const typingAnswer =
+		question !== undefined && sessionState.dismissedQuestionId === question.id;
+	const typing =
+		pick === undefined &&
+		asking === undefined &&
+		questioning === undefined &&
+		!viewing;
+	const menu = typing ? commandsTyped(COMMANDS, draft) : [];
+	const menuSelected = Math.min(menuAt, Math.max(0, menu.length - 1));
+	const selected =
+		asking !== undefined && selection.ask === asking.id ? selection.at : 0;
+	return {
+		snapshot,
+		surfaces,
+		settled,
+		todos: surfaces.todo,
+		items,
+		latestView,
+		viewing,
+		question,
+		asking,
+		questionState,
+		questioning,
+		typingAnswer,
+		typing,
+		menu,
+		menuSelected,
+		lastId: snapshot.messages.at(-1)?.id,
+		selected,
+	};
+}
+
+function useSessionEffects({
+	session,
+	client,
+	chatId,
+	initialPrompt,
+	settled,
+	lisp,
+	report,
+	setChat,
+	setModel,
+	setNotice,
+	setLisp,
+	setMetadata,
+	setSessionState,
+	setSymbols,
+	setPrompts,
+}: {
+	readonly session: Session;
+	readonly client: ChatClient<WireMessage>;
+	readonly chatId: string;
+	readonly initialPrompt?: string;
+	readonly settled: boolean;
+	readonly lisp: boolean;
+	readonly report: (error: unknown) => void;
+	readonly setChat: (chat: ChatRecord) => void;
+	readonly setModel: (model: string) => void;
+	readonly setNotice: (notice: string | undefined) => void;
+	readonly setLisp: (lisp: boolean) => void;
+	readonly setMetadata: (metadata: Toggles | undefined) => void;
+	readonly setSessionState: (state: ChatSessionState<WireMessage>) => void;
+	readonly setSymbols: (symbols: SymbolTable) => void;
+	readonly setPrompts: (prompts: readonly string[]) => void;
+}) {
+	const sentInitial = useRef(false);
 	const refresh = useCallback(async () => {
 		const held = (await session.chats()).find((one) => one.id === chatId);
 		if (held !== undefined) setChat(held);
-	}, [session, chatId]);
+	}, [session, chatId, setChat]);
 
 	useEffect(() => {
 		void refresh();
@@ -72,368 +261,425 @@ export function App({ session, first, model: initialModel, quit }: AppProps) {
 
 	useEffect(
 		() =>
-			session.watchModel(
-				(next) => {
-					setModel(next);
-					setNotice(undefined);
-				},
-				(error) =>
-					setNotice(error instanceof Error ? error.message : String(error)),
-			),
-		[session],
+			session.watchModel((next) => {
+				setModel(next);
+				setNotice(undefined);
+			}, report),
+		[session, report, setModel, setNotice],
 	);
 
 	useEffect(
 		() =>
-			session.watchLispInput(setLisp, (error) =>
-				setNotice(error instanceof Error ? error.message : String(error)),
-			),
-		[session],
+			session.watchPreferences((preferences) => {
+				setLisp(lispInput(preferences));
+				setMetadata(preferences.metadata);
+			}, report),
+		[session, report, setLisp, setMetadata],
 	);
 
 	useEffect(() => {
-		setSnapshot(EMPTY);
-		return session.watch(chatId, setSnapshot);
-	}, [session, chatId]);
+		setSessionState(EMPTY_STATE);
+		setSymbols(NO_SYMBOLS);
+		return client.subscribe(chatId, setSessionState);
+	}, [client, chatId, setSessionState, setSymbols]);
 
 	useEffect(() => {
-		if (snapshot.state !== "running") void refresh();
-	}, [snapshot.state, refresh]);
+		if (
+			initialPrompt === undefined ||
+			initialPrompt.trim() === "" ||
+			sentInitial.current
+		)
+			return;
+		sentInitial.current = true;
+		client
+			.dispatch(chatId, { kind: "send", text: initialPrompt })
+			.catch(report);
+	}, [client, chatId, initialPrompt, report]);
 
 	useEffect(() => {
-		if (picker === undefined) return;
+		if (!settled) return;
+		void refresh();
+		session.prompts().then(setPrompts, report);
+	}, [settled, refresh, session, report, setPrompts]);
+
+	useEffect(() => {
+		if (!settled || !lisp) return;
 		let current = true;
-		session.searchChats(picker).then(
-			(chats) => {
-				if (!current) return;
-				setFound(chats);
-				setPickAt(0);
+		session.symbols(chatId).then(
+			(table) => {
+				if (current) setSymbols(table);
 			},
-			setNotice.bind(null, "could not search the chats"),
+			() => undefined,
 		);
 		return () => {
 			current = false;
 		};
-	}, [session, picker]);
+	}, [settled, lisp, session, chatId, setSymbols]);
+}
 
-	const asks = useMemo(
-		() => openAsks(snapshot.messages).filter((ask) => !answered.has(ask.id)),
-		[snapshot.messages, answered],
-	);
-	const intent = useMemo(
-		() => currentIntent(snapshot.messages),
-		[snapshot.messages],
-	);
-	const items = useMemo(
-		() => feedItems(snapshot.messages),
-		[snapshot.messages],
-	);
-	const latestView = [...items].reverse().find((item) => item.kind === "view");
-	const viewing = viewFocus && latestView !== undefined && picker === undefined;
-	const question = useMemo(
-		() => openQuestion(snapshot.messages),
-		[snapshot.messages],
-	);
-	const asking = asks[0];
-	const questionState =
-		question !== undefined && asked.question === question.id
-			? asked
-			: { at: 0, checked: new Set<number>() };
-	const questioning =
-		question !== undefined &&
-		snapshot.state !== "running" &&
-		asking === undefined &&
-		picker === undefined &&
-		!viewing &&
-		questionState.typing !== true
-			? question
-			: undefined;
-	const commands = useMemo(() => commandsTyped(COMMANDS, draft), [draft]);
-	const typing =
-		picker === undefined &&
-		asking === undefined &&
-		questioning === undefined &&
-		!viewing;
-	const menu = typing ? commands : [];
-	const menuSelected = Math.min(menuAt, Math.max(0, menu.length - 1));
+function usePickerItems({
+	pick,
+	session,
+	chatId,
+	chatTitle,
+	model,
+	prompts,
+	messages,
+	report,
+	setPick,
+}: {
+	readonly pick?: Pick;
+	readonly session: Session;
+	readonly chatId: string;
+	readonly chatTitle: string;
+	readonly model: string;
+	readonly prompts: readonly string[];
+	readonly messages: readonly WireMessage[];
+	readonly report: (error: unknown) => void;
+	readonly setPick: (
+		updater: (held: Pick | undefined) => Pick | undefined,
+	) => void;
+}) {
+	const [pickItems, setPickItems] = useState<readonly PickerItem[]>([]);
+	const pickKind = pick?.kind;
+	const pickQuery = pick?.query ?? "";
 
-	const selected =
-		asking !== undefined && selection.ask === asking.id ? selection.at : 0;
-	const move = (step: number) => {
-		if (asking === undefined || asking.choices.length === 0) return;
-		const count = asking.choices.length;
-		setSelection({ ask: asking.id, at: (selected + step + count) % count });
-	};
-
-	function report(error: unknown) {
-		setNotice(error instanceof Error ? error.message : String(error));
-	}
-
-	const open = (next: ChatRecord) => {
-		setChat(next);
-		setSnapshot(EMPTY);
-		setViewFocus(false);
-	};
-
-	const focusView = () => {
-		if (latestView === undefined) setNotice("no view in this chat to use");
-		else setViewFocus(true);
-	};
-
-	const run = ({ command, argument }: Invocation<TuiCommand>) => {
-		switch (command.name) {
-			case "/resume":
-				setPicker(argument);
-				return;
-			case "/new":
-				session.newChat().then(open, report);
-				return;
-			case "/view":
-				focusView();
-				return;
-			case "/log":
-				renderer.console.toggle();
-				return;
-			case "/quit":
-				quit();
-				return;
-		}
-	};
-
-	const submit = (text: string, quiet = false) => {
-		if (text.trim() === "") return;
-		setDraft("");
-		setMenuAt(0);
-		setNotice(undefined);
-		if (text.startsWith("/")) {
-			const highlighted = menu[menuSelected];
-			const invocation =
-				highlighted === undefined
-					? parseCommand(COMMANDS, text)
-					: { command: highlighted, argument: "" };
-			if (invocation === undefined)
-				setNotice(`unknown command ${text.trim().split(/\s/)[0]}`);
-			else run(invocation);
-			return;
-		}
-		session.send(chatId, quiet && lisp ? quietly(text) : text).catch(report);
-	};
-
-	const pick = () => {
-		const next = found[pickAt];
-		setPicker(undefined);
-		if (next !== undefined && next.id !== chatId) open(next);
-	};
-
-	const choose = (at: number) => {
-		if (asking === undefined) return;
-		const choice = asking.choices[at];
-		if (choice === undefined) return;
-		const id = asking.id;
-		const forget = () =>
-			setAnswered((held) => {
-				const next = new Set(held);
-				next.delete(id);
-				return next;
-			});
-		setAnswered((held) => new Set(held).add(id));
-		session.answer(chatId, choice).then(
-			(result) => {
-				if (!result.error) return;
-				forget();
-				setNotice(result.output);
+	useEffect(() => {
+		if (pickKind === undefined) return;
+		let current = true;
+		loadPickItems({
+			kind: pickKind,
+			query: pickQuery,
+			session,
+			chatId,
+			chatTitle,
+			model,
+			prompts,
+			messages,
+			show: (items) => {
+				if (!current) return;
+				setPickItems(items);
+				setPick((held) => (held === undefined ? held : { ...held, at: 0 }));
 			},
-			(error: unknown) => {
-				forget();
-				report(error);
-			},
-		);
-	};
+			report,
+		});
+		return () => {
+			current = false;
+		};
+	}, [
+		pickKind,
+		pickQuery,
+		session,
+		chatId,
+		chatTitle,
+		model,
+		prompts,
+		messages,
+		report,
+		setPick,
+	]);
 
-	const reply = (text: string) => {
-		setAsked({ ...questionState, question: question?.id, typing: true });
-		session.send(chatId, text).catch(report);
-	};
+	return { pickItems, setPickItems };
+}
 
-	const answerQuestion = (picked: number) => {
-		if (questioning === undefined) return;
-		const ticked = questioning.multi
-			? [...questionState.checked].sort((a, b) => a - b)
-			: [];
-		const chosen = (ticked.length > 0 ? ticked : [picked])
-			.map((at) => questioning.choices[at])
-			.filter((choice): choice is string => choice !== undefined);
-		if (chosen.length > 0) reply(chosen.join(", "));
-	};
+export interface AppProps {
+	readonly session: Session;
+	readonly first: ChatRecord;
+	readonly model: string;
+	readonly quit: () => void;
+	readonly initialPrompt?: string;
+	readonly openResume?: string;
+}
 
-	const questionKeys = (name: string) => {
-		if (questioning === undefined) return;
-		const count = questioning.choices.length;
-		const at = questionState.at;
-		const keep = { ...questionState, question: questioning.id };
-		if (name === "up") setAsked({ ...keep, at: (at - 1 + count) % count });
-		else if (name === "down") setAsked({ ...keep, at: (at + 1) % count });
-		else if (name === "space" && questioning.multi) {
-			const checked = new Set(questionState.checked);
-			if (checked.has(at)) checked.delete(at);
-			else checked.add(at);
-			setAsked({ ...keep, checked });
-		} else if (name === "return" || name === "linefeed") answerQuestion(at);
-		else if (name === "escape") setAsked({ ...keep, typing: true });
-		else if (/^[1-9]$/.test(name) && !questioning.multi)
-			answerQuestion(Number(name) - 1);
+function buildKeyRouter(
+	ctx: AppActionCtx,
+	ui: ReturnType<typeof deriveInteraction>,
+	draft: string,
+): KeyRouter {
+	return {
+		viewing: ui.viewing,
+		typing: ui.typing,
+		draft,
+		hasPick: ctx.pick !== undefined,
+		menu: ui.menu,
+		menuSelected: ui.menuSelected,
+		hasQuestion: ui.questioning !== undefined,
+		hasAsk: ui.asking !== undefined,
+		stopOrQuit: () => {
+			if (!ui.settled)
+				ctx.client.dispatch(ctx.chat.id, { kind: "stop" }).catch(ctx.report);
+			else ctx.quit();
+		},
+		toggleView: () => {
+			if (ui.viewing) ctx.setViewFocus(false);
+			else focusLatestView(ctx);
+		},
+		toggleReasoning: () => ctx.setExpanded((held) => !held),
+		dismissLatest: () => {
+			dismissLatestSurface(ctx);
+		},
+		leaveView: () => ctx.setViewFocus(false),
+		submitQuiet: () => submitDraft(ctx, draft, true),
+		onPickKey: (name) => handlePickKey(ctx, name),
+		onMenuMove: ctx.setMenuAt,
+		onMenuFill: ctx.setDraft,
+		onQuestionKey: (name) => handleQuestionKey(ctx, name),
+		onAskKey: (name) => handleAskKey(ctx, name),
+		onEscapeIdle: () => {
+			if (dismissQueuedSteer(ctx)) return;
+			if (ui.todos !== undefined) ctx.client.dismissTodo(ctx.chat.id);
+			else if (ctx.notice !== undefined) ctx.setNotice(undefined);
+		},
 	};
+}
 
-	useKeyboard((key) => {
-		if (key.ctrl && key.name === "c") {
-			if (snapshot.state === "running") session.stop(chatId).catch(report);
-			else quit();
-			return;
-		}
-		if (key.ctrl && key.name === "o") {
-			if (viewing) setViewFocus(false);
-			else focusView();
-			return;
-		}
-		if (viewing) {
-			if (key.name === "escape") setViewFocus(false);
-			return;
-		}
-		if (
-			typing &&
-			((key.ctrl && key.name === "return") || key.name === "linefeed")
-		) {
-			key.preventDefault();
-			submit(draft, true);
-			return;
-		}
-		if (picker !== undefined) {
-			const count = found.length;
-			if (key.name === "escape") setPicker(undefined);
-			else if (key.name === "up" && count > 0)
-				setPickAt((at) => (at - 1 + count) % count);
-			else if (key.name === "down" && count > 0)
-				setPickAt((at) => (at + 1) % count);
-			return;
-		}
-		if (menu.length > 0) {
-			const count = menu.length;
-			if (key.name === "up") setMenuAt((menuSelected - 1 + count) % count);
-			else if (key.name === "down") setMenuAt((menuSelected + 1) % count);
-			else if (key.name === "tab") {
-				const completed = menu[menuSelected];
-				if (completed !== undefined) setDraft(`${completed.name} `);
-			} else if (key.name === "escape") setDraft("");
-			return;
-		}
-		if (questioning !== undefined) {
-			questionKeys(key.name);
-			return;
-		}
-		if (asking === undefined) return;
-		if (key.name === "up") move(-1);
-		else if (key.name === "down") move(1);
-		else if (key.name === "return" || key.name === "linefeed") choose(selected);
-		else if (/^[1-9]$/.test(key.name)) choose(Number(key.name) - 1);
+function useAppState(
+	first: ChatRecord,
+	initialModel: string,
+	openResume?: string,
+) {
+	const [chat, setChat] = useState<ChatRecord>(first);
+	const [sessionState, setSessionState] =
+		useState<ChatSessionState<WireMessage>>(EMPTY_STATE);
+	const [draft, setDraft] = useState("");
+	const [notice, setNotice] = useState<string | undefined>();
+	const [model, setModel] = useState(initialModel);
+	const [selection, setSelection] = useState<{ ask?: string; at: number }>({
+		at: 0,
+	});
+	const [linked, setLinked] = useState<string | undefined>();
+	const [menuAt, setMenuAt] = useState(0);
+	const [pick, setPick] = useState<Pick | undefined>(() =>
+		openResume === undefined
+			? undefined
+			: { kind: "chats", query: openResume, at: 0 },
+	);
+	const [prompts, setPrompts] = useState<readonly string[]>([]);
+	const [viewFocus, setViewFocus] = useState(false);
+	const [lisp, setLisp] = useState(true);
+	const [metadata, setMetadata] = useState<Toggles | undefined>();
+	const [expanded, setExpanded] = useState(false);
+	const [todoCollapsed, setTodoCollapsed] = useState(false);
+	const [symbols, setSymbols] = useState<SymbolTable>(NO_SYMBOLS);
+	const [asked, setAsked] = useState<AskedState>({ at: 0, checked: new Set() });
+	return {
+		chat,
+		setChat,
+		sessionState,
+		setSessionState,
+		draft,
+		setDraft,
+		notice,
+		setNotice,
+		model,
+		setModel,
+		selection,
+		setSelection,
+		linked,
+		setLinked,
+		menuAt,
+		setMenuAt,
+		pick,
+		setPick,
+		prompts,
+		setPrompts,
+		viewFocus,
+		setViewFocus,
+		lisp,
+		setLisp,
+		metadata,
+		setMetadata,
+		expanded,
+		setExpanded,
+		todoCollapsed,
+		setTodoCollapsed,
+		symbols,
+		setSymbols,
+		asked,
+		setAsked,
+	};
+}
+
+export function App({
+	session,
+	first,
+	model: initialModel,
+	quit,
+	initialPrompt,
+	openResume,
+}: AppProps) {
+	const renderer = useRenderer();
+	const palette = usePalette();
+	const client = useMemo(() => createCliChatClient(session), [session]);
+	const state = useAppState(first, initialModel, openResume);
+	const chatId = state.chat.id;
+
+	const report = useCallback(
+		(error: unknown) => state.setNotice(errorMessage(error)),
+		[state.setNotice],
+	);
+
+	const ui = deriveInteraction({
+		sessionState: state.sessionState,
+		viewFocus: state.viewFocus,
+		asked: state.asked,
+		selection: state.selection,
+		draft: state.draft,
+		menuAt: state.menuAt,
+		pick: state.pick,
 	});
 
-	const status = [
-		chat.title,
-		model,
-		snapshot.state,
-		intent?.doing,
-		snapshot.failure ?? notice,
-	]
-		.filter((part): part is string => part !== undefined && part !== "")
-		.join(" · ");
+	useSessionEffects({
+		session,
+		client,
+		chatId,
+		settled: ui.settled,
+		lisp: state.lisp,
+		report,
+		setChat: state.setChat,
+		setModel: state.setModel,
+		setNotice: state.setNotice,
+		setLisp: state.setLisp,
+		setMetadata: state.setMetadata,
+		setSessionState: state.setSessionState,
+		setSymbols: state.setSymbols,
+		setPrompts: state.setPrompts,
+		initialPrompt,
+	});
+
+	const { pickItems, setPickItems } = usePickerItems({
+		session,
+		chatId,
+		chatTitle: state.chat.title,
+		model: state.model,
+		prompts: state.prompts,
+		messages: ui.snapshot.messages,
+		report,
+		setPick: state.setPick,
+		pick: state.pick,
+	});
+
+	const ctx: AppActionCtx = {
+		renderer,
+		session,
+		client,
+		chat: state.chat,
+		sessionState: state.sessionState,
+		messages: ui.snapshot.messages,
+		viewing: ui.viewing,
+		selectedAsk: ui.selected,
+		questionState: ui.questionState,
+		hasTodos: ui.todos !== undefined,
+		lisp: state.lisp,
+		pickItems,
+		prompts: state.prompts,
+		menu: ui.menu,
+		menuSelected: ui.menuSelected,
+		open: (next) => {
+			state.setChat(next);
+			state.setSessionState(EMPTY_STATE);
+			state.setViewFocus(false);
+		},
+		openPick: (kind: PickKind, query = "") => {
+			setPickItems([]);
+			state.setPick({ kind, query, at: 0 });
+		},
+		setChat: state.setChat,
+		setDraft: state.setDraft,
+		setMenuAt: state.setMenuAt,
+		setNotice: state.setNotice,
+		setLinked: state.setLinked,
+		setViewFocus: state.setViewFocus,
+		setExpanded: state.setExpanded,
+		setTodoCollapsed: state.setTodoCollapsed,
+		setPick: state.setPick,
+		setSelection: state.setSelection,
+		setAsked: state.setAsked,
+		report,
+		quit,
+		latestViewId: ui.latestView?.viewId,
+		asking: ui.asking,
+		questioning: ui.questioning,
+		lastQueuedId: ui.surfaces.queued.at(-1)?.id,
+		notice: state.notice,
+		linked: state.linked,
+		pick: state.pick,
+	};
+
+	const router = buildKeyRouter(ctx, ui, state.draft);
+	useKeyboard((key) => routeKey(key, router));
+
+	const status = statusLineOf({
+		chat: state.chat,
+		model: state.model,
+		dismissed: state.sessionState.dismissed,
+		failure: ui.surfaces.failure,
+		notice: state.notice,
+	});
+
+	const updatePickQuery = (query: string) =>
+		state.setPick((held) => (held === undefined ? held : { ...held, query }));
+
+	const handleDraftInput = (value: string) => {
+		state.setDraft(value);
+		state.setMenuAt(0);
+	};
+
+	const placeholder = state.lisp
+		? "ask the agent, (lisp) runs inline, / for commands"
+		: "ask the agent, or / for commands";
 
 	return (
 		<box style={{ flexDirection: "column", flexGrow: 1 }}>
-			<scrollbox
-				stickyScroll
-				stickyStart="bottom"
-				style={{
-					flexGrow: 1,
-					flexShrink: 1,
-					minHeight: 0,
-					paddingLeft: 1,
-					paddingRight: 1,
-				}}
-			>
-				{items.map((item) =>
-					item.kind === "message" ? (
-						<Message key={item.message.id} message={item.message} />
-					) : (
-						<ViewCard
-							key={item.id}
-							session={session}
-							chatId={chatId}
-							viewId={item.viewId}
-							active={viewing && item.id === latestView?.id}
-						/>
-					),
-				)}
-			</scrollbox>
-			{picker === undefined ? null : (
-				<ChatPicker
-					query={picker}
-					onQuery={setPicker}
-					onPick={pick}
-					chats={found}
-					selected={pickAt}
-					current={chatId}
-					now={Date.now()}
-				/>
-			)}
-			{intent === undefined || picker !== undefined ? null : (
-				<TodoPanel intent={intent} />
-			)}
-			{asking === undefined || picker !== undefined ? null : (
-				<AskPanel ask={asking} selected={selected} />
-			)}
-			{questioning === undefined ? null : (
-				<QuestionPanel
-					question={questioning}
-					selected={questionState.at}
-					checked={questionState.checked}
-				/>
-			)}
-			{menu.length === 0 ? null : (
-				<CommandMenu commands={menu} selected={menuSelected} />
-			)}
-			<box
-				border
-				borderStyle="rounded"
-				title={
-					typing
-						? question !== undefined && questionState.typing === true
-							? `answer: ${question.prompt}`
-							: "message, (form) or /command"
-						: viewing
-							? "using the view, esc to leave"
-							: "answer above"
-				}
-				style={{ height: 3, flexShrink: 0 }}
-			>
-				<ChatInput
-					value={draft}
-					lisp={lisp}
-					onInput={(value) => {
-						setDraft(value);
-						setMenuAt(0);
-					}}
-					onSubmit={(value) => submit(value)}
-					focused={typing}
-					placeholder={
-						lisp
-							? "ask the agent, (lisp) runs inline, / for commands"
-							: "ask the agent, or / for commands"
-					}
-				/>
-			</box>
+			<FeedScroll
+				items={ui.items}
+				settled={ui.settled}
+				expanded={state.expanded}
+				client={client}
+				session={session}
+				chatId={chatId}
+				viewing={ui.viewing}
+				lastId={ui.lastId}
+				metadata={state.metadata}
+				latestViewId={ui.latestView?.id}
+				failure={ui.surfaces.failure}
+			/>
+			<BottomDock
+				pickItems={pickItems}
+				onPickQuery={updatePickQuery}
+				onPickChosen={() => applyPickedItem(ctx)}
+				todoCollapsed={state.todoCollapsed}
+				selected={ui.selected}
+				questionAt={ui.questionState.at}
+				questionChecked={ui.questionState.checked}
+				menu={ui.menu}
+				menuSelected={ui.menuSelected}
+				queued={ui.surfaces.queued}
+				status={ui.surfaces.status}
+				pick={state.pick}
+				todos={ui.todos}
+				asking={ui.asking}
+				questioning={ui.questioning}
+			/>
+			<ChatInput
+				value={state.draft}
+				lisp={state.lisp}
+				history={state.prompts}
+				symbols={state.symbols}
+				title={inputTitleOf({
+					typing: ui.typing,
+					typingAnswer: ui.typingAnswer,
+					viewing: ui.viewing,
+					question: ui.question,
+				})}
+				onInput={handleDraftInput}
+				onSubmit={(value) => submitDraft(ctx, value)}
+				focused={ui.typing}
+				placeholder={placeholder}
+			/>
 			<box style={{ flexDirection: "column", flexShrink: 0 }}>
-				<text fg="#565f89">{status}</text>
-				<text fg="#3b4261">{KEYS}</text>
+				<text fg={palette.dim}>{status}</text>
+				<text fg={palette.faint}>{KEYS}</text>
 			</box>
 		</box>
 	);

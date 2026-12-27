@@ -1,12 +1,13 @@
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@repo/backend/api";
 import type { Id } from "@repo/backend/dataModel";
+import { shownStreamMessages } from "@repo/chat-client";
 import type { ChatMessage } from "@repo/components";
 import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useMemo } from "react";
 import { sequenced } from "./chat.tsx";
 import { timelineOf } from "./timeline.ts";
-import { shownMessages, useWatch } from "./watch.ts";
+import { useWatch } from "./watch.ts";
 
 export type TraceSource = (chatId: Id<"chats">) => readonly ChatMessage[];
 
@@ -18,7 +19,7 @@ function useLiveTrace(chatId: Id<"chats">): readonly ChatMessage[] {
 		() =>
 			timelineOf(
 				stored,
-				shownMessages(
+				shownStreamMessages(
 					watched,
 					stored.map(({ message }) => message),
 				),

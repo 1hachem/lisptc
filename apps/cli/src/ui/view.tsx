@@ -1,8 +1,17 @@
+import type { RGBA } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
-import { widgetOf } from "@repo/ui-catalog";
+import type { WireMessage } from "@repo/ai";
+import type { ChatClient, WidgetRenderers } from "@repo/chat-client";
+import type { StoreFolder } from "@repo/shared/files";
+import {
+	type HeldView,
+	type PropsOf,
+	type Tag,
+	type ViewNode,
+	widgetOf,
+} from "@repo/ui-catalog";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import type { HeldView, ViewNode } from "../stores/view-store.ts";
 import {
 	type Control,
 	controlsOf,
@@ -13,19 +22,26 @@ import {
 	submitPath,
 	submitted,
 } from "../view/controls.ts";
-import type { Session } from "../view/session.ts";
+import type { Palette } from "../view/terminal-colors.ts";
+import { openOutside } from "./outside.ts";
+import { useCodeRenderer, usePalette, useSyntax } from "./palette.tsx";
 
-const FG = "#c0caf5";
-const DIM = "#565f89";
-const ACCENT = "#7aa2f7";
-const TONE: Record<string, string> = {
-	ok: "#9ece6a",
-	warn: "#e0af68",
-	bad: "#f7768e",
-	info: "#7dcfff",
-	muted: DIM,
-};
 const CELL_WIDTH = 30;
+
+function toneOf(palette: Palette, tone: string | undefined): RGBA {
+	switch (tone) {
+		case "ok":
+			return palette.ok;
+		case "warn":
+			return palette.warn;
+		case "bad":
+			return palette.bad;
+		case "info":
+			return palette.info;
+		default:
+			return palette.dim;
+	}
+}
 
 function cell(value: unknown): string {
 	const text = typeof value === "string" ? value : JSON.stringify(value);
@@ -60,6 +76,149 @@ interface Drawing {
 	readonly onEnter: (path: string) => void;
 }
 
+interface WidgetCtx {
+	readonly palette: Palette;
+	readonly syntax: ReturnType<typeof useSyntax>;
+	readonly codeRenderer: ReturnType<typeof useCodeRenderer>;
+	readonly drawing: Drawing;
+	readonly path: string;
+	readonly here: boolean;
+	readonly mark: string;
+}
+
+const TUI_WIDGETS: WidgetRenderers<ReactNode, WidgetCtx> = {
+	text: (props, _kids, { palette }) => (
+		<text fg={palette.fg}>{props.text}</text>
+	),
+	markdown: (props, _kids, { palette, syntax, codeRenderer }) => (
+		<markdown
+			content={props.text}
+			syntaxStyle={syntax}
+			renderNode={codeRenderer}
+			fg={palette.fg}
+		/>
+	),
+	heading: (props, _kids, { palette }) => (
+		<text fg={palette.fg}>
+			<strong>{props.text}</strong>
+		</text>
+	),
+	link: (props, _kids, { palette, mark }) => (
+		<text fg={palette.accent}>
+			{mark}
+			<u>{props.text}</u>
+			<span fg={palette.dim}>{` ${props.href}`}</span>
+		</text>
+	),
+	"file-link": (props, _kids, { palette, mark }) => (
+		<text fg={palette.accent}>
+			{mark}
+			<u>{props.text}</u>
+			<span fg={palette.dim}>{` ${props.folder}/${props.name}`}</span>
+		</text>
+	),
+	badge: (props, _kids, { palette }) => (
+		<text fg={toneOf(palette, props.tone)}>{`[${props.text}]`}</text>
+	),
+	kpi: (props, _kids, { palette }) => (
+		<box style={{ flexDirection: "column", flexShrink: 0, marginRight: 2 }}>
+			<text fg={palette.dim}>{props.label}</text>
+			<text fg={palette.fg}>
+				<strong>{props.value}</strong>
+			</text>
+			{props.hint === undefined ? null : (
+				<text fg={palette.dim}>{props.hint}</text>
+			)}
+		</box>
+	),
+	stack: (_props, kids) => (
+		<box style={{ flexDirection: "column", flexShrink: 0 }}>{kids}</box>
+	),
+	row: (_props, kids) => (
+		<box style={{ flexDirection: "row", flexShrink: 0, gap: 2 }}>{kids}</box>
+	),
+	card: (props, kids, { palette }) => (
+		<box
+			title={props.title}
+			border
+			borderStyle="rounded"
+			borderColor={palette.dim}
+			style={{
+				flexDirection: "column",
+				flexShrink: 0,
+				paddingLeft: 1,
+				paddingRight: 1,
+			}}
+		>
+			{kids}
+		</box>
+	),
+	button: (props, _kids, { palette, here, mark }) => (
+		<text fg={here ? palette.accent : palette.fg}>
+			{`${mark}[ ${props.label} ]`}
+		</text>
+	),
+	input: (props, _kids, { palette, drawing, path, here, mark }) => {
+		const value = String(drawing.fields[props.name] ?? "");
+		const label = props.label ?? props.name;
+		return (
+			<box style={{ flexDirection: "row", flexShrink: 0 }}>
+				<text fg={here ? palette.accent : palette.dim}>
+					{`${mark}${label}: `}
+				</text>
+				{here ? (
+					<input
+						value={value}
+						onInput={(next: string) => drawing.onField(props.name, next)}
+						onSubmit={() => drawing.onEnter(path)}
+						focused
+						placeholder={props.placeholder ?? ""}
+						style={{ width: CELL_WIDTH }}
+					/>
+				) : (
+					<text fg={value === "" ? palette.dim : palette.fg}>
+						{value === "" ? (props.placeholder ?? "…") : value}
+					</text>
+				)}
+			</box>
+		);
+	},
+	select: (props, _kids, { palette, drawing, here, mark }) => (
+		<text fg={here ? palette.accent : palette.fg}>
+			{`${mark}${props.label ?? props.name}: ‹ ${String(drawing.fields[props.name] ?? "")} ›`}
+		</text>
+	),
+	checkbox: (props, _kids, { palette, drawing, here, mark }) => (
+		<text fg={here ? palette.accent : palette.fg}>
+			{`${mark}[${drawing.fields[props.name] === true ? "x" : " "}] ${props.label ?? props.name}`}
+		</text>
+	),
+	form: (props, kids, { palette, drawing, path }) => {
+		const submitHere = drawing.focused === submitPath(path);
+		return (
+			<box style={{ flexDirection: "column", flexShrink: 0 }}>
+				{kids}
+				<text fg={submitHere ? palette.accent : palette.fg}>
+					{`${submitHere ? "›" : " "}[ ${props.submit ?? "submit"} ]`}
+				</text>
+			</box>
+		);
+	},
+	table: (props, _kids, { palette }) => {
+		const { header, lines } = tableRows(props.columns, props.rows);
+		return (
+			<box style={{ flexDirection: "column", flexShrink: 0 }}>
+				<text fg={palette.dim}>{header}</text>
+				{lines.map((line) => (
+					<text key={line.id} fg={palette.fg}>
+						{line.text}
+					</text>
+				))}
+			</box>
+		);
+	},
+};
+
 function Node({
 	node,
 	path,
@@ -69,166 +228,92 @@ function Node({
 	readonly path: string;
 	readonly drawing: Drawing;
 }): ReactNode {
+	const palette = usePalette();
+	const syntax = useSyntax();
+	const codeRenderer = useCodeRenderer();
+	const widget = widgetOf(node);
+	if (widget === undefined)
+		return <text fg={palette.warn}>{`unknown widget: ${node.tag}`}</text>;
 	const kids = node.children.map((child, at) => {
 		const childPath = path === "" ? String(at) : `${path}.${at}`;
 		return (
 			<Node key={childPath} node={child} path={childPath} drawing={drawing} />
 		);
 	});
-	const widget = widgetOf(node);
 	const here = drawing.focused === path;
-	const mark = here ? "›" : " ";
-	switch (widget?.tag) {
-		case "text":
-		case "markdown":
-			return <text fg={FG}>{widget.props.text}</text>;
-		case "heading":
-			return (
-				<text fg={FG}>
-					<strong>{widget.props.text}</strong>
-				</text>
-			);
-		case "link":
-			return (
-				<text fg={ACCENT}>{`${widget.props.text} <${widget.props.href}>`}</text>
-			);
-		case "file-link":
-			return (
-				<text fg={ACCENT}>
-					{`${widget.props.text} (${widget.props.folder}/${widget.props.name})`}
-				</text>
-			);
-		case "badge":
-			return (
-				<text fg={TONE[widget.props.tone ?? "muted"] ?? DIM}>
-					{`[${widget.props.text}]`}
-				</text>
-			);
-		case "kpi":
-			return (
-				<box style={{ flexDirection: "column", flexShrink: 0, marginRight: 2 }}>
-					<text fg={DIM}>{widget.props.label}</text>
-					<text fg={FG}>
-						<strong>{widget.props.value}</strong>
-					</text>
-					{widget.props.hint === undefined ? null : (
-						<text fg={DIM}>{widget.props.hint}</text>
-					)}
-				</box>
-			);
-		case "stack":
-			return (
-				<box style={{ flexDirection: "column", flexShrink: 0 }}>{kids}</box>
-			);
-		case "row":
-			return (
-				<box style={{ flexDirection: "row", flexShrink: 0, gap: 2 }}>
-					{kids}
-				</box>
-			);
-		case "card":
-			return (
-				<box
-					title={widget.props.title}
-					border
-					borderStyle="rounded"
-					borderColor={DIM}
-					style={{
-						flexDirection: "column",
-						flexShrink: 0,
-						paddingLeft: 1,
-						paddingRight: 1,
-					}}
-				>
-					{kids}
-				</box>
-			);
-		case "button":
-			return (
-				<text
-					fg={here ? ACCENT : FG}
-				>{`${mark}[ ${widget.props.label} ]`}</text>
-			);
-		case "input": {
-			const value = String(drawing.fields[widget.props.name] ?? "");
-			const label = widget.props.label ?? widget.props.name;
-			return (
-				<box style={{ flexDirection: "row", flexShrink: 0 }}>
-					<text fg={here ? ACCENT : DIM}>{`${mark}${label}: `}</text>
-					{here ? (
-						<input
-							value={value}
-							onInput={(next: string) =>
-								drawing.onField(widget.props.name, next)
-							}
-							onSubmit={() => drawing.onEnter(path)}
-							focused
-							placeholder={widget.props.placeholder ?? ""}
-							style={{ width: CELL_WIDTH }}
-						/>
-					) : (
-						<text fg={value === "" ? DIM : FG}>
-							{value === "" ? (widget.props.placeholder ?? "…") : value}
-						</text>
-					)}
-				</box>
-			);
-		}
-		case "select":
-			return (
-				<text fg={here ? ACCENT : FG}>
-					{`${mark}${widget.props.label ?? widget.props.name}: ‹ ${String(drawing.fields[widget.props.name] ?? "")} ›`}
-				</text>
-			);
-		case "checkbox":
-			return (
-				<text fg={here ? ACCENT : FG}>
-					{`${mark}[${drawing.fields[widget.props.name] === true ? "x" : " "}] ${widget.props.label ?? widget.props.name}`}
-				</text>
-			);
-		case "form": {
-			const submitHere = drawing.focused === submitPath(path);
-			return (
-				<box style={{ flexDirection: "column", flexShrink: 0 }}>
-					{kids}
-					<text fg={submitHere ? ACCENT : FG}>
-						{`${submitHere ? "›" : " "}[ ${widget.props.submit ?? "submit"} ]`}
-					</text>
-				</box>
-			);
-		}
-		case "table": {
-			const { header, lines } = tableRows(
-				widget.props.columns,
-				widget.props.rows,
-			);
-			return (
-				<box style={{ flexDirection: "column", flexShrink: 0 }}>
-					<text fg={DIM}>{header}</text>
-					{lines.map((line) => (
-						<text key={line.id} fg={FG}>
-							{line.text}
-						</text>
-					))}
-				</box>
-			);
-		}
-		default:
-			return <text fg={TONE.warn}>{`unknown widget: ${node.tag}`}</text>;
+	const draw = TUI_WIDGETS[widget.tag] as (
+		props: PropsOf<Tag>,
+		children: readonly ReactNode[],
+		ctx: WidgetCtx,
+	) => ReactNode;
+	return draw(widget.props, kids, {
+		palette,
+		syntax,
+		codeRenderer,
+		drawing,
+		path,
+		here,
+		mark: here ? "›" : " ",
+	});
+}
+
+function viewHint(
+	expired: boolean,
+	busy: boolean,
+	live: boolean,
+): string | undefined {
+	if (expired)
+		return "this view expired, ask the agent to redraw it · /dismiss view";
+	if (busy) return "running…";
+	if (live)
+		return "↑/↓ move · enter use · ←/→ change · ctrl+x dismiss · esc leave";
+	return undefined;
+}
+
+function activateControl(
+	focused: Control,
+	keyName: string,
+	fields: Fields,
+	actions: {
+		readonly fire: (action: string, values: Fields) => void;
+		readonly change: (
+			control: Extract<Control, { kind: "select" | "checkbox" }>,
+			value: FieldValue,
+		) => void;
+		readonly onOpenFile: (folder: StoreFolder, name: string) => void;
+	},
+): void {
+	const enter = keyName === "return" || keyName === "linefeed";
+	if (focused.kind === "button" && enter) actions.fire(focused.action, {});
+	else if (focused.kind === "link" && enter) openOutside(focused.href);
+	else if (focused.kind === "file" && enter)
+		actions.onOpenFile(focused.folder, focused.name);
+	else if (focused.kind === "submit" && enter)
+		actions.fire(focused.action, submitted(focused, fields));
+	else if (focused.kind === "checkbox" && (enter || keyName === "space"))
+		actions.change(focused, fields[focused.name] !== true);
+	else if (focused.kind === "select") {
+		if (keyName === "left")
+			actions.change(focused, cycled(focused, fields[focused.name], -1));
+		else if (keyName === "right" || enter)
+			actions.change(focused, cycled(focused, fields[focused.name], 1));
 	}
 }
 
 export function ViewCard({
-	session,
+	client,
 	chatId,
 	viewId,
 	active,
+	onOpenFile,
 }: {
-	readonly session: Session;
+	readonly client: ChatClient<WireMessage>;
 	readonly chatId: string;
 	readonly viewId: string;
 	readonly active: boolean;
+	readonly onOpenFile: (folder: StoreFolder, name: string) => void;
 }) {
+	const palette = usePalette();
 	const [held, setHeld] = useState<HeldView | undefined>();
 	const [fields, setFields] = useState<Record<string, FieldValue>>({});
 	const [at, setAt] = useState(0);
@@ -237,46 +322,33 @@ export function ViewCard({
 		{ readonly text: string; readonly failed: boolean } | undefined
 	>();
 
-	useEffect(() => {
-		let current = true;
-		const load = () => {
-			session.view(chatId, viewId).then(
-				(view) => {
-					if (!current) return;
-					setHeld(view);
-					if (view !== undefined) setFields(initialFields(view.node));
-				},
-				() => undefined,
-			);
-		};
-		load();
-		const stop = session.watchViews((changedChat, changedView) => {
-			if (changedChat === chatId && changedView === viewId) load();
-		});
-		return () => {
-			current = false;
-			stop();
-		};
-	}, [session, chatId, viewId]);
+	useEffect(
+		() =>
+			client.watchView(chatId, viewId, (view) => {
+				setHeld(view);
+				if (view !== undefined) setFields(initialFields(view.node));
+			}),
+		[client, chatId, viewId],
+	);
 
 	const controls = useMemo(
 		() => (held === undefined ? [] : controlsOf(held.node)),
 		[held],
 	);
 	const live = active && held !== undefined && !held.expired;
-	const focused: Control | undefined = live
+	const focused = live
 		? controls[Math.min(at, controls.length - 1)]
 		: undefined;
 
 	const fire = (action: string, values: Fields) => {
 		if (busy) return;
 		setBusy(true);
-		session
-			.act(chatId, action, values)
+		client
+			.dispatch(chatId, { kind: "view-action", viewId, action, values })
 			.then(
 				(result) =>
 					setOutput(
-						result.output === ""
+						result === undefined || result.output === ""
 							? undefined
 							: { text: result.output, failed: result.error },
 					),
@@ -302,12 +374,12 @@ export function ViewCard({
 	};
 
 	const submitFrom = (path: string) => {
-		const control = controls.find((held) => held.path === path);
+		const control = controls.find((item) => item.path === path);
 		if (control?.kind !== "input" || control.form === undefined) {
 			setAt((current) => Math.min(current + 1, controls.length - 1));
 			return;
 		}
-		const form = controls.find((held) => held.path === control.form);
+		const form = controls.find((item) => item.path === control.form);
 		if (form?.kind === "submit") fire(form.action, submitted(form, fields));
 	};
 
@@ -323,42 +395,16 @@ export function ViewCard({
 			setAt((index - 1 + count) % count);
 			return;
 		}
-		const enter = key.name === "return" || key.name === "linefeed";
-		switch (focused.kind) {
-			case "button":
-				if (enter) fire(focused.action, {});
-				return;
-			case "submit":
-				if (enter) fire(focused.action, submitted(focused, fields));
-				return;
-			case "checkbox":
-				if (enter || key.name === "space")
-					change(focused, fields[focused.name] !== true);
-				return;
-			case "select":
-				if (key.name === "left")
-					change(focused, cycled(focused, fields[focused.name], -1));
-				else if (key.name === "right" || enter)
-					change(focused, cycled(focused, fields[focused.name], 1));
-				return;
-			case "input":
-				return;
-		}
+		activateControl(focused, key.name, fields, { fire, change, onOpenFile });
 	});
 
 	if (held === undefined) return null;
-	const hint = held.expired
-		? "this view expired, ask the agent to redraw it"
-		: busy
-			? "running…"
-			: live
-				? "↑/↓ move · enter use · ←/→ change · esc leave"
-				: undefined;
+	const hint = viewHint(held.expired, busy, live);
 	return (
 		<box
 			border
 			borderStyle="rounded"
-			borderColor={live ? ACCENT : DIM}
+			borderColor={live ? palette.accent : palette.dim}
 			style={{
 				flexDirection: "column",
 				flexShrink: 0,
@@ -378,9 +424,11 @@ export function ViewCard({
 				}}
 			/>
 			{output === undefined ? null : (
-				<text fg={output.failed ? TONE.bad : DIM}>{output.text}</text>
+				<text fg={output.failed ? palette.bad : palette.dim}>
+					{output.text}
+				</text>
 			)}
-			{hint === undefined ? null : <text fg={DIM}>{hint}</text>}
+			{hint === undefined ? null : <text fg={palette.dim}>{hint}</text>}
 		</box>
 	);
 }

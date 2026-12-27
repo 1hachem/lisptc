@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { agentsExtension } from "@repo/agents-extension";
 import { agentsHostFor } from "@repo/agents-extension/host";
+import { LOOP_MEMORIES, memorySystem } from "@repo/ai";
 import { Compactor, compactionExtension } from "@repo/compaction-extension";
 import { compactionHost } from "@repo/compaction-extension/host";
 import { diagnosticsExtension } from "@repo/diagnostics-extension";
@@ -26,13 +27,17 @@ import {
 	memoryHost,
 	memoryHostFor,
 } from "@repo/memory-extension/host";
+import { jev } from "@repo/models/providers";
 import { permissionsExtension } from "@repo/permissions-extension";
 import {
 	FilePermissionsStore,
 	permissionsHostFor,
 } from "@repo/permissions-extension/host";
 import { preferencesExtension } from "@repo/preferences-extension";
-import { preferencesHostFor } from "@repo/preferences-extension/host";
+import {
+	preferencesHost,
+	preferencesHostFor,
+} from "@repo/preferences-extension/host";
 import { promisesExtension } from "@repo/promises-extension";
 import { promisesHost } from "@repo/promises-extension/host";
 import { proseExtension } from "@repo/prose-extension";
@@ -41,10 +46,12 @@ import { secretsExtension } from "@repo/secrets-extension";
 import { secretsHost, secretsHostFor } from "@repo/secrets-extension/host";
 import { semanticExtension } from "@repo/semantic-extension";
 import { semanticHost } from "@repo/semantic-extension/host";
+import type { SystemOneModel } from "@repo/shared/system-one";
 import { uiExtension } from "@repo/ui-extension";
 import { uiHostFor } from "@repo/ui-extension/host";
 import { workspaceExtension } from "@repo/workspace-extension";
 import { workspaceHostFor } from "@repo/workspace-extension/host";
+import { MemoryWorkspaceStore } from "@repo/workspace-extension/ports";
 import type { Layout } from "./project/layout.ts";
 import { FileKnowledgeStore } from "./stores/knowledge-store.ts";
 import { FilePreferencesStore } from "./stores/preferences-store.ts";
@@ -56,6 +63,9 @@ import {
 import type { RosterScope } from "./threads.ts";
 
 const MAX_KNOWLEDGE_BYTES = 20 * 1024 * 1024;
+const DAY_MS = 86_400_000;
+const ATTACHMENT_TTL_MS = 7 * DAY_MS;
+const BIN_TTL_MS = 30 * DAY_MS;
 
 const LOCAL_WORKSPACE = "local";
 
@@ -64,17 +74,18 @@ function projectEnvFile(layout: Layout): string | false {
 	return existsSync(file) ? file : false;
 }
 
-export function projectExtensions({
-	layout,
-	chats,
-	transcripts,
-	views,
-	panel,
-	chatId,
-}: RosterScope): InterpExtension[] {
+function loopMemories(): InterpExtension {
+	return Object.assign(() => undefined, { postlude: LOOP_MEMORIES });
+}
+
+export function projectExtensions(
+	{ layout, chats, transcripts, views, panel, chatId }: RosterScope,
+	systemOne: SystemOneModel = jev,
+): InterpExtension[] {
 	const memory = memoryExtension({
 		...memoryHostFor(),
 		store: new FileMemoryStore(layout.memory),
+		recognize: memorySystem(systemOne),
 	});
 	const workspace = workspaceExtension(
 		workspaceHostFor({
@@ -89,6 +100,8 @@ export function projectExtensions({
 		knowledgeHostFor({
 			store: new FileKnowledgeStore(layout),
 			maxDownloadBytes: MAX_KNOWLEDGE_BYTES,
+			attachmentTtlMs: ATTACHMENT_TTL_MS,
+			binTtlMs: BIN_TTL_MS,
 		}),
 	);
 	const agents = agentsExtension(
@@ -110,6 +123,7 @@ export function projectExtensions({
 		}),
 	);
 	return [
+		loopMemories(),
 		permissions,
 		secretsExtension(secretsHostFor({ envFile: projectEnvFile(layout) })),
 		promisesExtension(promisesHost),
@@ -147,6 +161,7 @@ export function cliExtensions(): InterpExtension[] {
 		permissionsHostFor({ asks: memory.asks }),
 	);
 	return [
+		loopMemories(),
 		permissions,
 		secretsExtension(secretsHostFor({ envFile: true })),
 		promisesExtension(promisesHost),
@@ -168,10 +183,24 @@ export function cliExtensions(): InterpExtension[] {
 
 export function sessionExtensions(): InterpExtension[] {
 	const memory = memoryExtension(memoryHost);
+	const settings = workspaceExtension(
+		workspaceHostFor({
+			store: new MemoryWorkspaceStore({
+				name: "",
+				model: "",
+				icon: "",
+				theme: "",
+			}),
+			models: [],
+			icons: [],
+			themes: [],
+		}),
+	);
 	const permissions = permissionsExtension(
-		permissionsHostFor({ asks: memory.asks }),
+		permissionsHostFor({ asks: [...memory.asks, ...settings.asks] }),
 	);
 	return [
+		loopMemories(),
 		permissions,
 		secretsExtension(secretsHost),
 		promisesExtension(promisesHost),
@@ -189,6 +218,8 @@ export function sessionExtensions(): InterpExtension[] {
 		semanticExtension(semanticHost),
 		compactionExtension(compactionHost),
 		memory,
+		settings,
+		preferencesExtension(preferencesHost),
 		proseExtension(proseHost),
 		diagnosticsExtension(diagnosticsHost),
 	];

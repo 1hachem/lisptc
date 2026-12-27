@@ -32,6 +32,7 @@
     "@repo/ai": "workspace:*",
     "@repo/backend": "workspace:*",
     "@repo/bloub": "workspace:*",
+    "@repo/chat-client": "workspace:*",
     "@repo/compaction-extension": "workspace:*",
     "@repo/components": "workspace:*",
     "@repo/desktop-protocol": "workspace:*",

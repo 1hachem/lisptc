@@ -10,7 +10,11 @@ import {
 } from "../src/project/preferences.ts";
 import { FilePreferencesStore } from "../src/stores/preferences-store.ts";
 import { openProject } from "../src/threads.ts";
-import { tokenRanges } from "../src/view/lisp-input.ts";
+import {
+	lispSourceTokens,
+	lispTokens,
+	tokenRanges,
+} from "../src/view/lisp-input.ts";
 import { tempProject } from "./helpers.ts";
 
 describe("preferences.ptc", () => {
@@ -68,7 +72,7 @@ describe("preferences.ptc", () => {
 	});
 });
 
-describe("lisp in the chat input", () => {
+describe("lisp syntax tokens", () => {
 	it("colours each part of a form and leaves prose plain", () => {
 		const text = 'see (concat "a" 1)';
 		const coloured = tokenRanges(text).map(({ start, end, kind }) => [
@@ -79,5 +83,20 @@ describe("lisp in the chat input", () => {
 		expect(coloured).toContainEqual(['"a"', "string"]);
 		expect(coloured).toContainEqual(["1", "number"]);
 		expect(coloured.map(([part]) => part)).not.toContain("see");
+	});
+
+	it("tokenizes mixed prose and inline forms while respecting skipped spans", () => {
+		const text = "note (+ 1 2)";
+		expect(lispTokens(text)).toContainEqual({ value: "+", kind: "function" });
+		expect(lispTokens(text, [[5, 12]])).not.toContainEqual({
+			value: "+",
+			kind: "function",
+		});
+	});
+
+	it("tokenizes fenced lisp source without treating forms as prose", () => {
+		const tokens = lispSourceTokens('(define x "ok")');
+		expect(tokens).toContainEqual({ value: "define", kind: "function" });
+		expect(tokens).toContainEqual({ value: '"ok"', kind: "string" });
 	});
 });

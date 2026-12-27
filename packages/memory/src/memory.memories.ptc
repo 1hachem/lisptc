@@ -1,4 +1,4 @@
-(area "memory" :when "the agent is about to remember, recall, revise or forget something, or a step just failed and the fix is now known")
+(area "memory" :when "the agent is about to remember, recall, list, revise or forget memories, or the user asks what it remembers, or a step just failed and the fix is now known")
 
 (memory "internal/memory/triggers" :when "the agent is about to remember something that should come back on its own when a situation, a command, an error, a result or certain words show up" :links ("internal/memory/call-triggers")
   (format nil "Two ways to fire by itself.
@@ -133,12 +133,23 @@ after text leaves. Need one now? Recall by key or words.
 - Do not remember what the REPL can tell you: doc output, discovery results,
   anything recomputable.")
 
-(memory "internal/memory/recalling" :when "the agent is about to guess a name, a fact or a procedure it may have learned before, or must see which built-in memories an extension ships, or the user asks what it remembers"
+(memory "internal/memory/listing" :when "the agent is about to list memories or inspect what has been written, or the user asks what memories exist or what the agent remembers"
+  "Listing memories, without strengthening them:
+- (memory/remembered) only written memories, excludes internal/ built-ins.
+  Returns (key score trigger), strongest first. Use this when user asks what you
+  remembered or what memories are saved.
+- (memories) every memory, built-in and written together, same shape.
+- (memory/list [hook]) every memory as alist of key, hook, pattern, unless, gist.
+- (memory/areas) and (memory/builtins \"area\") built-in extension memories only.
+To read a memory body, call (memory/recall \"key\").")
+
+(memory "internal/memory/recalling" :when "the agent is about to guess a name, a fact or a procedure it may have learned before, and needs to search memory by query"
   "- (memory/recall query) retrieves by key or body text, strongest first. Query
   is words, not a pattern: every meaningful word must land in the one memory.
   Spelling forgiven, prefix counts. Found memories load into your context:
   recalling IS reading. No echo after it.
 - (memories) every memory as key, score and trigger, strongest first.
+- (memory/remembered) only written memories, excluding built-ins, same shape.
 - Built-ins by area: internal/memory/writing.
 - (memory/remember key body :when \"situation\") stores one; :on (kind \"pattern\") in place of :when.
 - (memory/forget key) drops one for good. (memory/revise key body) corrects

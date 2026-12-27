@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { watch } from "node:fs";
 import {
 	appendFile,
+	cp,
 	mkdir,
 	readdir,
 	readFile,
@@ -95,5 +96,17 @@ export async function removeFile(path: string): Promise<boolean> {
 	} catch (error) {
 		if (missing(error)) return false;
 		throw error;
+	}
+}
+
+export async function removeTree(path: string): Promise<void> {
+	await rm(path, { recursive: true, force: true });
+}
+
+export async function copyTree(from: string, to: string): Promise<void> {
+	try {
+		await cp(from, to, { recursive: true });
+	} catch (error) {
+		if (!missing(error)) throw error;
 	}
 }

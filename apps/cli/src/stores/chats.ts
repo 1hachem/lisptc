@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import type { ThreadStatus } from "@repo/ai";
 import { type Clock, systemClock } from "@repo/shared/host";
 import { z } from "zod";
-import { listDirs, readText, writeAtomic } from "../project/files.ts";
+import {
+	copyTree,
+	listDirs,
+	readText,
+	removeTree,
+	writeAtomic,
+} from "../project/files.ts";
 import { chatPaths, fileToKey, type Layout } from "../project/layout.ts";
 
 const chatRecord = z.object({
@@ -72,6 +78,20 @@ export class FileChats {
 		const chat = { ...(await this.require(chatId)), ...patch };
 		await this.write(chat);
 		return chat;
+	}
+
+	async remove(chatId: string): Promise<void> {
+		await this.require(chatId);
+		await removeTree(chatPaths(this.layout, chatId).dir);
+	}
+
+	async fork(chatId: string, title: string): Promise<ChatRecord> {
+		const from = chatPaths(this.layout, chatId);
+		const forked = await this.create(title);
+		const to = chatPaths(this.layout, forked.id);
+		await copyTree(from.image, to.image);
+		await copyTree(from.views, to.views);
+		return forked;
 	}
 
 	private async write(chat: ChatRecord): Promise<void> {

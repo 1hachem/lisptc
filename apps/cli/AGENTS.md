@@ -53,7 +53,12 @@ is the only module that builds a path; a store is handed its directory.
 
 **Config is the project's alone.** salsal.ptc holds one `(project …)` form and
 preferences.ptc one `(preferences …)` form, each validated at the boundary,
-and CLI flags override the config for one run. Nothing is read from the user's
+and CLI flags override the config for one run.
+
+**Every `.ptc` a project holds is lisptc.** Its head is a form an extension in
+the language server's rosters defines and documents, with the same keys the
+file is read with, so the editor completes and explains it. A new key in a
+file is a new key on its form, in the same change. Nothing is read from the user's
 home. A secret never lands in the project: it reaches the process through the
 environment or the project's ignored env file.
 

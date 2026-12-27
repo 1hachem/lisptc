@@ -1,0 +1,38 @@
+{
+  "name": "@repo/chat-client",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client.ts",
+    "./message": "./src/message.ts",
+    "./protocol": "./src/protocol.ts",
+    "./sse": "./src/sse.ts",
+    "./status": "./src/status.ts",
+    "./surfaces": "./src/surfaces.ts",
+    "./timeline": "./src/timeline.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@repo/journal-catalog": "workspace:*",
+    "@repo/shared": "workspace:*",
+    "@repo/syntax": "workspace:*",
+    "@repo/ui-catalog": "workspace:*"
+  },
+  "devDependencies": {
+    "@repo/tsconfigs": "workspace:*",
+    "@types/node": "^22.0.0",
+    "@vitest/coverage-v8": "^3.2.7",
+    "typescript": "^5.9.3",
+    "vitest": "^3.0.0"
+  }
+}

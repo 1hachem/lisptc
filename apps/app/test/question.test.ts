@@ -1,5 +1,5 @@
+import { answerOf, openQuestion, questionText } from "@repo/chat-client";
 import { describe, expect, test } from "vitest";
-import { answerOf, openQuestion, questionText } from "../src/lib/question.ts";
 
 const question = {
 	id: "q1",

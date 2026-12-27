@@ -79,6 +79,12 @@ export class FileTranscriptStore implements TranscriptStore {
 		);
 	}
 
+	replace(threadId: string, messages: readonly WireMessage[]): Promise<void> {
+		return this.queued(threadId, () =>
+			writeAtomic(this.path(threadId), lines(messages)),
+		);
+	}
+
 	revise(threadId: string, id: string, kwargs: MessageKwargs): Promise<void> {
 		return this.queued(threadId, async () => {
 			const held = await this.messages(threadId);

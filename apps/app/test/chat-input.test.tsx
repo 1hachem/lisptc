@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { openQuestion } from "@repo/chat-client";
 import { symbolTable } from "@repo/language-service";
 import {
 	$createParagraphNode,
@@ -24,7 +25,6 @@ import {
 	ChatInput,
 	type ChatInputProps,
 } from "../src/components/chat-input.tsx";
-import { openQuestion } from "../src/lib/question.ts";
 import { sidewaysLeaks } from "./helpers.ts";
 
 vi.mock("../src/lib/commands.ts", () => ({

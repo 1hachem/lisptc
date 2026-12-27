@@ -68,7 +68,7 @@ export class FileKnowledgeStore implements KnowledgeStore {
 		return join(this.layout.bin, folder);
 	}
 
-	private path(folder: StoreFolder, name: string): string {
+	fileOf(folder: StoreFolder, name: string): string {
 		return join(this.dir(folder), checked(name));
 	}
 
@@ -87,7 +87,7 @@ export class FileKnowledgeStore implements KnowledgeStore {
 	}
 
 	private async toBin(folder: StoreFolder, name: string): Promise<void> {
-		const from = this.path(folder, name);
+		const from = this.fileOf(folder, name);
 		const binned = await freeAmong(() => this.binnedNames(), name);
 		await this.move(from, join(this.binDir(folder), binned));
 	}
@@ -99,7 +99,7 @@ export class FileKnowledgeStore implements KnowledgeStore {
 	}
 
 	read(folder: StoreFolder, name: string): Promise<Uint8Array | undefined> {
-		return readBytes(this.path(folder, name));
+		return readBytes(this.fileOf(folder, name));
 	}
 
 	async write(
@@ -112,12 +112,12 @@ export class FileKnowledgeStore implements KnowledgeStore {
 		const replacing = REPLACES_ON_WRITE[folder] && held.has(checked(name));
 		if (replacing) await this.toBin(folder, name);
 		const stored = replacing ? name : await freeAmong(async () => held, name);
-		await writeAtomic(this.path(folder, stored), bytes);
+		await writeAtomic(this.fileOf(folder, stored), bytes);
 		return stored;
 	}
 
 	async remove(folder: StoreFolder, name: string): Promise<void> {
-		if ((await readBytes(this.path(folder, name))) === undefined)
+		if ((await readBytes(this.fileOf(folder, name))) === undefined)
 			throw new Error(`no file ${name} in ${folder}`);
 		await this.toBin(folder, name);
 	}
@@ -135,11 +135,11 @@ export class FileKnowledgeStore implements KnowledgeStore {
 		to: StoreFolder,
 		name: string,
 	): Promise<void> {
-		if ((await readBytes(this.path(from, name))) === undefined)
+		if ((await readBytes(this.fileOf(from, name))) === undefined)
 			throw new Error(`no file ${name} in ${from}`);
-		if ((await readBytes(this.path(to, name))) !== undefined)
+		if ((await readBytes(this.fileOf(to, name))) !== undefined)
 			throw new Error(`${to} already holds ${name}`);
-		await this.move(this.path(from, name), this.path(to, name));
+		await this.move(this.fileOf(from, name), this.fileOf(to, name));
 	}
 
 	async binned(): Promise<BinnedFile[]> {
@@ -171,7 +171,7 @@ export class FileKnowledgeStore implements KnowledgeStore {
 		const from = await this.binnedFrom(name);
 		const held = new Set(await this.names(from));
 		const restored = await freeAmong(async () => held, name);
-		await this.move(join(this.binDir(from), name), this.path(from, restored));
+		await this.move(join(this.binDir(from), name), this.fileOf(from, restored));
 		return { name: restored, from };
 	}
 

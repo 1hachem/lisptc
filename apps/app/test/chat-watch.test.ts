@@ -1,28 +1,24 @@
-import type { ChatMessage } from "@repo/components";
-import { describe, expect, test, vi } from "vitest";
-
-vi.mock("../src/lib/analytics.tsx", () => ({ reportIssue: () => {} }));
-vi.mock("../src/lib/api.ts", () => ({ apiHeaders: async () => ({}) }));
-
 import {
-	applyWatched,
+	applyStreamEvent,
+	INITIAL_STREAM,
 	readSse,
-	shownMessages,
-	UNWATCHED,
-	type Watched,
-} from "../src/lib/watch.ts";
+	type StreamState,
+	shownStreamMessages,
+} from "@repo/chat-client";
+import type { ChatMessage } from "@repo/components";
+import { describe, expect, test } from "vitest";
 
 function sse(event: string, data: unknown): string {
 	return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
-function watch(...chunks: string[]): Watched {
-	let watched = UNWATCHED;
+function watch(...chunks: string[]): StreamState<ChatMessage> {
+	let watched: StreamState<ChatMessage> = INITIAL_STREAM;
 	let buffer = "";
 	for (const chunk of chunks) {
 		const { events, rest } = readSse(buffer + chunk);
 		buffer = rest;
-		watched = events.reduce(applyWatched, watched);
+		watched = events.reduce(applyStreamEvent, watched);
 	}
 	return watched;
 }
@@ -44,7 +40,7 @@ describe("what the watch stream shows", () => {
 			sse("values", { messages: [human] }),
 		);
 		expect(watched.status).toBe("running");
-		expect(shownMessages(watched)).toEqual([human]);
+		expect(shownStreamMessages(watched)).toEqual([human]);
 	});
 
 	test("grows the reply from its deltas", () => {
@@ -53,7 +49,9 @@ describe("what the watch stream shows", () => {
 			sse("messages", [{ id: "a", type: "ai", content: "he" }, {}]),
 			sse("messages", [{ id: "a", type: "ai", content: "llo" }, {}]),
 		);
-		expect(shownMessages(watched).at(-1)).toMatchObject({ content: "hello" });
+		expect(shownStreamMessages(watched).at(-1)).toMatchObject({
+			content: "hello",
+		});
 	});
 
 	test("never places a relayed message above what the turn carries", () => {
@@ -63,7 +61,7 @@ describe("what the watch stream shows", () => {
 			sse("relayed", ask),
 			sse("values", { messages: [human, step] }),
 		);
-		expect(shownMessages(watched)).toEqual([human, step, ask]);
+		expect(shownStreamMessages(watched)).toEqual([human, step, ask]);
 	});
 
 	test("shows a relayed message once the turn carries it too", () => {
@@ -71,7 +69,7 @@ describe("what the watch stream shows", () => {
 			sse("relayed", ask),
 			sse("values", { messages: [human, ask] }),
 		);
-		expect(shownMessages(watched)).toEqual([human, ask]);
+		expect(shownStreamMessages(watched)).toEqual([human, ask]);
 	});
 
 	test("shows a relayed ask as stored once its answer is written there", () => {
@@ -86,7 +84,7 @@ describe("what the watch stream shows", () => {
 			sse("relayed", ask),
 			sse("values", { messages: [human, step] }),
 		);
-		expect(shownMessages(watched, [human, answered])).toEqual([
+		expect(shownStreamMessages(watched, [human, answered])).toEqual([
 			human,
 			step,
 			answered,

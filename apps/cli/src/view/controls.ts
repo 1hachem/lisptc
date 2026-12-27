@@ -1,5 +1,4 @@
-import { widgetOf } from "@repo/ui-catalog";
-import type { ViewNode } from "../stores/view-store.ts";
+import { type ViewNode, widgetOf } from "@repo/ui-catalog";
 
 export type FieldValue = string | boolean;
 
@@ -29,6 +28,17 @@ export type Control =
 			readonly name: string;
 			readonly options: readonly string[];
 			readonly action?: string;
+	  }
+	| {
+			readonly kind: "link";
+			readonly path: string;
+			readonly href: string;
+	  }
+	| {
+			readonly kind: "file";
+			readonly path: string;
+			readonly folder: "attachments" | "knowledge";
+			readonly name: string;
 	  }
 	| {
 			readonly kind: "checkbox";
@@ -88,6 +98,17 @@ export function controlsOf(node: ViewNode): Control[] {
 		switch (widget?.tag) {
 			case "button":
 				controls.push({ kind: "button", path, action: widget.props.action });
+				return;
+			case "link":
+				controls.push({ kind: "link", path, href: widget.props.href });
+				return;
+			case "file-link":
+				controls.push({
+					kind: "file",
+					path,
+					folder: widget.props.folder,
+					name: widget.props.name,
+				});
 				return;
 			case "input":
 				controls.push({

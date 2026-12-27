@@ -1,5 +1,5 @@
+import type { ViewNode } from "@repo/ui-catalog";
 import { describe, expect, it } from "vitest";
-import type { ViewNode } from "../src/stores/view-store.ts";
 import {
 	type Control,
 	controlsOf,
@@ -70,5 +70,25 @@ describe("a view's controls", () => {
 
 	it("ignores a widget the catalog does not know", () => {
 		expect(controlsOf(node("blink", { action: "a9" }))).toEqual([]);
+	});
+});
+
+describe("links in a view", () => {
+	it("makes a link and a stored file link usable in reading order", () => {
+		expect(
+			controlsOf(
+				node("stack", {}, [
+					node("link", { text: "docs", href: "https://example.com" }),
+					node("file-link", {
+						text: "notes",
+						folder: "knowledge",
+						name: "notes.md",
+					}),
+				]),
+			),
+		).toEqual([
+			{ kind: "link", path: "0", href: "https://example.com" },
+			{ kind: "file", path: "1", folder: "knowledge", name: "notes.md" },
+		]);
 	});
 });

@@ -1,8 +1,14 @@
 import { formsIn } from "@repo/syntax";
+import {
+	messageContent,
+	type ProtocolMessage,
+	type TurnState,
+} from "./message.ts";
 
 export type AgentStatus =
 	| "thinking"
 	| "writing"
+	| "running"
 	| "learning"
 	| "preparing"
 	| "steering"
@@ -34,6 +40,7 @@ const LINES: Record<AgentStatus, readonly string[]> = {
 		"drafting",
 		"spelling it out",
 	],
+	running: ["running", "evaluating forms", "working through it"],
 	learning: [
 		"learning",
 		"looking through what I know",
@@ -65,21 +72,55 @@ const LINES: Record<AgentStatus, readonly string[]> = {
 export function agentStatus({
 	loading,
 	writing,
-	queued,
-	asking,
+	queued = 0,
+	asking = false,
+	runningTool = false,
 }: {
-	loading: boolean;
-	writing: string | undefined;
-	queued: number;
-	asking: boolean;
+	readonly loading: boolean;
+	readonly writing: string | undefined;
+	readonly queued?: number;
+	readonly asking?: boolean;
+	readonly runningTool?: boolean;
 }): AgentStatus | undefined {
 	if (!loading) return asking ? "waiting" : undefined;
 	if (queued > 0) return "steering";
-	if (writing === undefined) return "thinking";
-	const { heads } = formsIn(writing);
+	if (runningTool) return "running";
+	if (writing === undefined || writing.trim() === "") return "thinking";
+	const { heads } = formsIn(writing, [], false);
 	if (heads.some(prepares)) return "preparing";
 	if (heads.some(learns)) return "learning";
 	return "writing";
+}
+
+export function statusFromMessages(
+	state: TurnState,
+	messages: readonly ProtocolMessage[],
+	asking: boolean,
+	queued = 0,
+): AgentStatus | undefined {
+	const loading = state === "running";
+	if (!loading) return asking || state === "waiting" ? "waiting" : undefined;
+	const last = messages.at(-1);
+	if (last === undefined || last.type === "human" || last.type === "user")
+		return agentStatus({ loading: true, writing: undefined, queued });
+	if (last.type === "tool")
+		return agentStatus({
+			loading: true,
+			writing: undefined,
+			queued,
+			runningTool: true,
+		});
+	if (last.type !== "ai")
+		return agentStatus({ loading: true, writing: undefined, queued });
+	return agentStatus({
+		loading: true,
+		writing: messageContent(last),
+		queued,
+	});
+}
+
+export function statusLabel(status: AgentStatus): string {
+	return status === "waiting" ? "waiting on you" : status;
 }
 
 export function pickStatusLine(

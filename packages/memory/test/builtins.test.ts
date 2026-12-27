@@ -182,6 +182,7 @@ describe("built-in memories", () => {
 		);
 		expect(keys).toContain('"internal/memory/triggers"');
 		expect(keys).toContain('"internal/memory/call-triggers"');
+		expect(keys).toContain('"internal/memory/listing"');
 	});
 
 	it("come back with an image as they were, without booting again", () => {
@@ -246,6 +247,25 @@ describe("built-in memories", () => {
 		expect(listed).toContain('"mine"');
 		expect(await ev(f, `(memory/recall "quiet")`)).toContain(
 			"internal/browser/flags",
+		);
+	});
+
+	it("are excluded from memory/remembered, which lists only written memories", async () => {
+		const f = fixture();
+		expect(await ev(f, "(memory/remembered)")).toBe("nil");
+		await ev(
+			f,
+			'(memory/remember "mine" "a note of my own" :when "the test asks for it")',
+		);
+		await ev(f, `(memory/remember "exact" "call note" :on '(call (concat)))`);
+		const listed = await ev(f, "(memory/remembered)");
+		expect(listed).toContain('"mine"');
+		expect(listed).toContain('"exact"');
+		expect(listed).not.toContain('"internal/');
+		expect(await ev(f, "(length (memory/remembered))")).toBe("2");
+		expect((await drive(f.bank.remembered("mine")))?.used).toBe(0);
+		await expect(ev(f, "(setq memory/remembered nil)")).rejects.toThrow(
+			/read-only|owned by memory/,
 		);
 	});
 

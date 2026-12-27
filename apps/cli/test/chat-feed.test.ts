@@ -1,16 +1,16 @@
 import { entryMessage } from "@repo/ai";
+import {
+	ChatStream,
+	feedItems,
+	followSse,
+	openAsks,
+	openQuestion,
+	type SseEvent,
+} from "@repo/chat-client";
 import { asksKind } from "@repo/journal-catalog/asks";
 import { questionKind } from "@repo/journal-catalog/intent";
 import { viewKind } from "@repo/journal-catalog/view";
 import { describe, expect, it } from "vitest";
-import {
-	ChatFeed,
-	feedItems,
-	follow,
-	openAsks,
-	openQuestion,
-	type SseEvent,
-} from "../src/view/chat-feed.ts";
 
 function streamOf(...chunks: string[]): Response {
 	const encoder = new TextEncoder();
@@ -27,7 +27,7 @@ function streamOf(...chunks: string[]): Response {
 describe("following a thread", () => {
 	it("reads events split across chunks", async () => {
 		const seen: SseEvent[] = [];
-		await follow(
+		await followSse(
 			streamOf(
 				'event: status\ndata: {"sta',
 				'tus":"running"}\n\nevent: st',
@@ -42,7 +42,7 @@ describe("following a thread", () => {
 	});
 
 	it("grows a streamed reply and takes a snapshot as the whole history", () => {
-		const feed = new ChatFeed([{ id: "h", type: "human", content: "hi" }]);
+		const feed = new ChatStream([{ id: "h", type: "human", content: "hi" }]);
 		feed.apply({
 			event: "messages",
 			data: [{ id: "a", type: "ai", content: "hel" }, {}],
@@ -63,7 +63,7 @@ describe("following a thread", () => {
 	});
 
 	it("reports a failed turn", () => {
-		const feed = new ChatFeed();
+		const feed = new ChatStream();
 		feed.apply({
 			event: "status",
 			data: { status: "errored", failure: "no key" },

@@ -1,5 +1,5 @@
+import { agentStatus, pickStatusLine } from "@repo/chat-client";
 import { describe, expect, it } from "vitest";
-import { agentStatus, pickStatusLine } from "../src/lib/agent-status.ts";
 
 describe("what the agent is doing, beside its avatar", () => {
 	const idle = { loading: false, writing: undefined, queued: 0, asking: false };

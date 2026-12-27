@@ -24,6 +24,7 @@
     "@opentui/react": "0.6.8",
     "@repo/agents-extension": "workspace:*",
     "@repo/ai": "workspace:*",
+    "@repo/chat-client": "workspace:*",
     "@repo/compaction-extension": "workspace:*",
     "@repo/diagnostics-extension": "workspace:*",
     "@repo/env": "workspace:*",
@@ -32,9 +33,11 @@
     "@repo/introspection-extension": "workspace:*",
     "@repo/journal-catalog": "workspace:*",
     "@repo/knowledge-extension": "workspace:*",
+    "@repo/language-service": "workspace:*",
     "@repo/llm-extension": "workspace:*",
     "@repo/mcp-extension": "workspace:*",
     "@repo/memory-extension": "workspace:*",
+    "@repo/models": "workspace:*",
     "@repo/permissions-extension": "workspace:*",
     "@repo/preferences-extension": "workspace:*",
     "@repo/promises-extension": "workspace:*",
@@ -48,6 +51,7 @@
     "@repo/ui-extension": "workspace:*",
     "@repo/workspace-extension": "workspace:*",
     "react": "^19.2.0",
+    "vscode-languageserver-textdocument": "^1.0.12",
     "zod": "^4.4.3"
   },
   "devDependencies": {

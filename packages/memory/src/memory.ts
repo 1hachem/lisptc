@@ -207,6 +207,7 @@ function gistOf(memory: Memory): string {
 }
 
 const LIST = "memory/list";
+const REMEMBERED = "memory/remembered";
 const SETTLE = "memory/_settle";
 const DECLARE_MEMORY = "memory/_declare";
 const DECLARE_AREA = "memory/_declare-area";
@@ -275,6 +276,12 @@ const PRELUDE = `
   "Every declared area as (name situation), in the order they were declared."
   (mapcar (lambda (pair) (list (car pair) (cdr pair)))
           (hash-table-alist *memory/areas*)))
+
+(defmacro ${REMEMBERED} ()
+  "List only the remembered memories, excluding built-ins, as (key score trigger), strongest first. Reading the list strengthens nothing."
+  (let ((entry (gensym)))
+    \`(remove-if (lambda (,entry) (string-prefix? "${INTERNAL}" (car ,entry)))
+                (memories))))
 
 (setq memory
   (macro (key &rest declared)
@@ -1241,7 +1248,7 @@ export function registerMemory(interp: Interp, bank: MemoryBank): void {
 		z.tuple([]),
 		() => {
 			documentDeclarations(interp);
-			for (const name of ["memory", "area", ...READERS])
+			for (const name of ["memory", "area", REMEMBERED, ...READERS])
 				interp.seal(newSym(name), MEMORY_OWNER);
 			return Unspecified;
 		},

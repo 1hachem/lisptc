@@ -12,6 +12,7 @@ import {
 	UserMultipleIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
+import { formatElapsed, type TimelineEntry } from "@repo/chat-client";
 import { GlyphCycle } from "@repo/components";
 import type {
 	ActivityIcon,
@@ -19,7 +20,6 @@ import type {
 } from "@repo/journal-catalog/activity";
 import type { Progress } from "@repo/journal-catalog/intent";
 import { useState } from "react";
-import { formatElapsed, type TimelineEntry } from "../lib/turn-timeline.ts";
 
 export function ProgressBar({ progress }: { progress: Progress }) {
 	const { done, total, label } = progress;

@@ -9,6 +9,8 @@ export const replEnv = createEnv({
 		LISPTC_PERMISSIONS_FILE: z.string().optional(),
 		XDG_RUNTIME_DIR: z.string().optional(),
 		INIT_CWD: z.string().optional(),
+		VISUAL: z.string().optional(),
+		EDITOR: z.string().optional(),
 	},
 	runtimeEnv: process.env,
 	emptyStringAsUndefined: true,

@@ -20,6 +20,7 @@
     "repl": "pnpm --filter @lisptc/cli repl",
     "repl:attach": "pnpm --silent --filter @lisptc/cli repl:attach",
     "repl:kill": "pnpm --silent --filter @lisptc/cli repl:kill",
+    "tui": "bun apps/cli/src/main.ts",
     "lint": "biome ci && pnpm check:ptc",
     "format": "biome check --write && pnpm format:ptc",
     "format:ptc": "bash scripts/ptcfmt.sh --write",

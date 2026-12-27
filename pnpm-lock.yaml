@@ -131,6 +131,9 @@ importers:
       '@repo/bloub':
         specifier: workspace:*
         version: link:../../packages/bloub
+      '@repo/chat-client':
+        specifier: workspace:*
+        version: link:../../packages/chat-client
       '@repo/compaction-extension':
         specifier: workspace:*
         version: link:../../packages/compaction
@@ -339,6 +342,9 @@ importers:
       '@repo/ai':
         specifier: workspace:*
         version: link:../../packages/ai
+      '@repo/chat-client':
+        specifier: workspace:*
+        version: link:../../packages/chat-client
       '@repo/compaction-extension':
         specifier: workspace:*
         version: link:../../packages/compaction
@@ -363,6 +369,9 @@ importers:
       '@repo/knowledge-extension':
         specifier: workspace:*
         version: link:../../packages/knowledge
+      '@repo/language-service':
+        specifier: workspace:*
+        version: link:../../packages/language-service
       '@repo/llm-extension':
         specifier: workspace:*
         version: link:../../packages/llm
@@ -372,6 +381,9 @@ importers:
       '@repo/memory-extension':
         specifier: workspace:*
         version: link:../../packages/memory
+      '@repo/models':
+        specifier: workspace:*
+        version: link:../../packages/models
       '@repo/permissions-extension':
         specifier: workspace:*
         version: link:../../packages/permissions
@@ -411,6 +423,9 @@ importers:
       react:
         specifier: ^19.2.0
         version: 19.2.8
+      vscode-languageserver-textdocument:
+        specifier: ^1.0.12
+        version: 1.0.12
       zod:
         specifier: 4.4.3
         version: 4.4.3
@@ -570,6 +585,9 @@ importers:
       '@repo/permissions-extension':
         specifier: workspace:*
         version: link:../../packages/permissions
+      '@repo/preferences-extension':
+        specifier: workspace:*
+        version: link:../../packages/preferences
       '@repo/promises-extension':
         specifier: workspace:*
         version: link:../../packages/promises
@@ -585,6 +603,9 @@ importers:
       '@repo/semantic-extension':
         specifier: workspace:*
         version: link:../../packages/semantic
+      '@repo/workspace-extension':
+        specifier: workspace:*
+        version: link:../../packages/workspace
       vscode-languageserver:
         specifier: ^9.0.1
         version: 9.0.1
@@ -1009,6 +1030,37 @@ importers:
       vitest:
         specifier: ^3.0.0
         version: 3.2.7(@edge-runtime/vm@5.0.0)(@types/debug@4.1.13)(@types/node@24.19.2)(happy-dom@20.13.0)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.1)(yaml@2.9.1)
+
+  packages/chat-client:
+    dependencies:
+      '@repo/journal-catalog':
+        specifier: workspace:*
+        version: link:../journal-catalog
+      '@repo/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@repo/syntax':
+        specifier: workspace:*
+        version: link:../syntax
+      '@repo/ui-catalog':
+        specifier: workspace:*
+        version: link:../ui-catalog
+    devDependencies:
+      '@repo/tsconfigs':
+        specifier: workspace:*
+        version: link:../tsconfigs
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.1
+      '@vitest/coverage-v8':
+        specifier: ^3.2.7
+        version: 3.2.7(vitest@3.2.7(@edge-runtime/vm@5.0.0)(@types/debug@4.1.13)(@types/node@22.20.1)(happy-dom@20.13.0)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.1)(yaml@2.9.1))
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@edge-runtime/vm@5.0.0)(@types/debug@4.1.13)(@types/node@22.20.1)(happy-dom@20.13.0)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.1)(yaml@2.9.1)
 
   packages/checks:
     dependencies:

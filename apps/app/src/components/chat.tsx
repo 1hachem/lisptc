@@ -1,6 +1,6 @@
+import { openQuestion } from "@repo/chat-client";
 import { useMemo } from "react";
 import { useChatSession } from "../lib/chat.tsx";
-import { openQuestion } from "../lib/question.ts";
 import { AgentAvatar } from "./agent-avatar.tsx";
 import { ChatComposer } from "./chat-composer.tsx";
 import { ChatView } from "./chat-view.tsx";

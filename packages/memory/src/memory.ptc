@@ -1,4 +1,4 @@
 MEMORY
 
 Keeps what you learn across sessions. Remember wrong guess the moment it fails. Recall before you guess.
-memory/remember memory/recall memories memory/forget memory/forget-all memory/replay memory/revise memory/areas memory/builtins memory/list
+memory/remember memory/recall memories memory/remembered memory/forget memory/forget-all memory/replay memory/revise memory/areas memory/builtins memory/list

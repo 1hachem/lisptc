@@ -1,12 +1,13 @@
 import { isNumeric } from "@repo/interpreter/arith";
 import { type Eval, settled } from "@repo/interpreter/drive";
 import { EvalException } from "@repo/interpreter/errors";
-import type { Interp } from "@repo/interpreter/lisp";
+import { type Interp, runSync } from "@repo/interpreter/lisp";
 import {
 	arrayToList,
 	Cell,
 	type List,
 	newLispKeyword,
+	newSym,
 } from "@repo/interpreter/objects";
 import { plistOptions, splitKeywordArgs } from "@repo/interpreter/plist";
 import { zList } from "@repo/interpreter/schema";
@@ -22,6 +23,88 @@ import type {
 const SETTINGS_SET = "settings/set";
 const CHAT_ARCHIVE = "chat/archive";
 const CHAT_READ = "chat/read";
+
+const PROJECT = "project";
+const PROJECT_READ = "_project";
+const PROJECT_MODEL = "_project-model";
+const PROJECT_EXPAND = "_project-expand";
+const PROJECT_KEYS = ["name", "provider", "model", "icon", "theme"];
+
+const SETTINGS_ARGS = [
+	{ name: "name", type: "string", required: false },
+	{
+		name: "model",
+		type: "string",
+		required: false,
+		description: "one of (settings/models)",
+	},
+	{
+		name: "icon",
+		type: "string",
+		required: false,
+		description: "one of (settings/icons)",
+	},
+	{
+		name: "theme",
+		type: "string",
+		required: false,
+		description:
+			'a theme id from (settings/themes), or "dark" for the dark counterpart of the current theme, falling back to the default dark theme',
+	},
+];
+
+const PROJECT_ARGS = [
+	{ name: "name", type: "string", required: false },
+	{
+		name: "provider",
+		type: "string",
+		required: false,
+		description: "the provider half of one of (settings/models)",
+	},
+	{
+		name: "model",
+		type: "string",
+		required: false,
+		description: "the model id after the provider in one of (settings/models)",
+	},
+	...SETTINGS_ARGS.filter((arg) => arg.name === "icon" || arg.name === "theme"),
+];
+
+function splitModel(model: string): [string, string] {
+	const slash = model.indexOf("/");
+	return slash < 0
+		? [model, ""]
+		: [model.slice(0, slash), model.slice(slash + 1)];
+}
+
+function projectExpansion(keys: List): unknown {
+	const options = plistOptions(keys, PROJECT_KEYS);
+	if (options.size === 0) return arrayToList([newSym(PROJECT_READ)]);
+	const rest = [...options].flatMap(([key, value]) =>
+		key === "provider" || key === "model" ? [] : [newLispKeyword(key), value],
+	);
+	if (options.has("provider") || options.has("model"))
+		rest.push(
+			newLispKeyword("model"),
+			arrayToList([
+				newSym(PROJECT_MODEL),
+				options.get("provider") ?? null,
+				options.get("model") ?? null,
+			]),
+		);
+	return arrayToList([newSym(SETTINGS_SET), ...rest]);
+}
+
+function projectList(settings: Settings): List {
+	const [provider, model] = splitModel(settings.model);
+	return plist([
+		["name", settings.name],
+		["provider", provider],
+		["model", model],
+		["icon", settings.icon],
+		["theme", settings.theme],
+	]);
+}
 
 const DEFAULT_CHATS = 20;
 const DEFAULT_LINES = 20;
@@ -143,6 +226,31 @@ export function registerWorkspace(interp: Interp, host: WorkspaceHost): void {
 			arrayToList(host.themes.map((theme) => new Cell(theme.id, theme.name))),
 	);
 
+	function* applySettings(options: Map<string, unknown>): Eval {
+		const icon = options.has("icon")
+			? text("icon", options.get("icon"))
+			: undefined;
+		if (icon !== undefined && !host.icons.includes(icon))
+			throw new EvalException("icon not offered, see (settings/icons)", icon);
+		if (options.has("model")) {
+			const model = text("model", options.get("model"));
+			if (!host.models.includes(model))
+				throw new EvalException(
+					"model not offered, see (settings/models)",
+					model,
+				);
+			yield* settled(store.choose(model));
+		}
+		const theme = options.has("theme")
+			? yield* chosenTheme(options.get("theme"))
+			: undefined;
+		if (icon !== undefined) yield* settled(store.pickIcon(icon));
+		if (theme !== undefined) yield* settled(store.pickTheme(theme));
+		if (options.has("name"))
+			yield* settled(store.rename(text("name", options.get("name"))));
+		return settingsList(yield* settled(store.settings()));
+	}
+
 	interp.defGen(
 		SETTINGS_SET,
 		-1,
@@ -156,51 +264,54 @@ export function registerWorkspace(interp: Interp, host: WorkspaceHost): void {
 					"nothing to set, give :name, :model, :icon or :theme",
 					null,
 				);
-			const icon = options.has("icon")
-				? text("icon", options.get("icon"))
-				: undefined;
-			if (icon !== undefined && !host.icons.includes(icon))
-				throw new EvalException("icon not offered, see (settings/icons)", icon);
-			if (options.has("model")) {
-				const model = text("model", options.get("model"));
-				if (!host.models.includes(model))
-					throw new EvalException(
-						"model not offered, see (settings/models)",
-						model,
-					);
-				yield* settled(store.choose(model));
-			}
-			const theme = options.has("theme")
-				? yield* chosenTheme(options.get("theme"))
-				: undefined;
-			if (icon !== undefined) yield* settled(store.pickIcon(icon));
-			if (theme !== undefined) yield* settled(store.pickTheme(theme));
-			if (options.has("name"))
-				yield* settled(store.rename(text("name", options.get("name"))));
-			return settingsList(yield* settled(store.settings()));
+			return yield* applySettings(options);
 		},
-		[
-			{ name: "name", type: "string", required: false },
-			{
-				name: "model",
-				type: "string",
-				required: false,
-				description: "one of (settings/models)",
-			},
-			{
-				name: "icon",
-				type: "string",
-				required: false,
-				description: "one of (settings/icons)",
-			},
-			{
-				name: "theme",
-				type: "string",
-				required: false,
-				description:
-					'a theme id from (settings/themes), or "dark" for the dark counterpart of the current theme, falling back to the default dark theme',
-			},
-		],
+		SETTINGS_ARGS,
+	);
+
+	interp.defGen(
+		PROJECT_READ,
+		0,
+		"(_project)",
+		"",
+		z.tuple([]),
+		function* (): Eval {
+			return projectList(yield* settled(store.settings()));
+		},
+	);
+
+	interp.defGen(
+		PROJECT_MODEL,
+		2,
+		"(_project-model provider model)",
+		"",
+		z.tuple([z.unknown(), z.unknown()]),
+		function* ([provider, model]): Eval {
+			const [heldProvider, heldModel] = splitModel(
+				(yield* settled(store.settings())).model,
+			);
+			return `${provider === null ? heldProvider : text("provider", provider)}/${model === null ? heldModel : text("model", model)}`;
+		},
+	);
+
+	interp.def(
+		PROJECT_EXPAND,
+		1,
+		"(_project-expand keys)",
+		"",
+		z.tuple([zList]),
+		([keys]) => projectExpansion(keys),
+	);
+
+	interp.defineGlobal(
+		newSym(PROJECT),
+		runSync(interp, `(macro (&rest keys) (${PROJECT_EXPAND} keys))`),
+		{
+			signature:
+				'(project [:name "…"] [:provider name] [:model id] [:icon "…"] [:theme id])',
+			doc: 'The project\'s settings, the one form salsal.ptc holds. With no keys, return them as (:name "…" :provider name :model id :icon "…" :theme id). With keys, change them through settings/set, so the user approves first; :provider and :model name the model apart, and the one not given keeps its value.',
+			args: PROJECT_ARGS,
+		},
 	);
 
 	interp.defGen(

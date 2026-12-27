@@ -32,6 +32,8 @@ export interface ProjectOptions {
 	readonly layout: Layout;
 	readonly roster: Roster;
 	readonly flags?: ConfigFlags;
+	readonly maxSteps?: number;
+	readonly runsForms?: boolean;
 	readonly onDefFailure?: (
 		chatId: string,
 		failures: readonly DefFailure[],
@@ -82,6 +84,8 @@ export function openProject({
 	layout,
 	roster,
 	flags = {},
+	maxSteps,
+	runsForms,
 	onDefFailure,
 }: ProjectOptions): Project {
 	const chats = new FileChats(layout);
@@ -95,7 +99,9 @@ export function openProject({
 		);
 		return {
 			config: { provider, model },
-			runsForms: lispInput(await readPreferences(layout.preferences)),
+			runsForms:
+				runsForms ?? lispInput(await readPreferences(layout.preferences)),
+			...(maxSteps === undefined ? {} : { maxSteps }),
 		};
 	};
 	const threads = new Threads({

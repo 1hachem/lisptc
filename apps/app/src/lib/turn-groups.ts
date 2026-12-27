@@ -1,3 +1,4 @@
+import { mergeIntent } from "@repo/chat-client";
 import {
 	type ChatMessage,
 	isParentMessage,
@@ -45,17 +46,6 @@ export type TurnLink =
 			progress: boolean;
 			ran: boolean;
 	  };
-
-function mergeIntent(
-	held: Intent | undefined,
-	next: Intent | undefined,
-): Intent | undefined {
-	if (next === undefined) return held;
-	const defined = Object.fromEntries(
-		Object.entries(next).filter(([, value]) => value !== undefined),
-	);
-	return { ...held, ...defined };
-}
 
 export interface TurnShape {
 	intent?: Intent;

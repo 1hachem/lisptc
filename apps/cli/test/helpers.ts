@@ -8,7 +8,7 @@ import { FileChats } from "../src/stores/chats.ts";
 import { MemoryPanel } from "../src/stores/panel-store.ts";
 import { FileTranscriptStore } from "../src/stores/transcript-store.ts";
 import { FileViews } from "../src/stores/view-store.ts";
-import { chatRepl } from "../src/threads.ts";
+import { chatRepl, type Roster } from "../src/threads.ts";
 
 export async function tempDir(): Promise<string> {
 	return mkdtemp(join(tmpdir(), "salsal-"));
@@ -18,7 +18,11 @@ export async function tempProject(name = "demo"): Promise<Layout> {
 	return initProject(join(await tempDir(), name));
 }
 
-export function openChatRepl(layout: Layout, chatId: string) {
+export function openChatRepl(
+	layout: Layout,
+	chatId: string,
+	roster: Roster = projectExtensions,
+) {
 	return chatRepl(
 		{
 			layout,
@@ -28,6 +32,6 @@ export function openChatRepl(layout: Layout, chatId: string) {
 			panel: new MemoryPanel(),
 			chatId,
 		},
-		projectExtensions,
+		roster,
 	);
 }

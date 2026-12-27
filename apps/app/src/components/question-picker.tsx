@@ -1,7 +1,7 @@
+import { answerOf } from "@repo/chat-client";
 import type { Question } from "@repo/journal-catalog/intent";
 import { Button } from "@repo/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { answerOf } from "../lib/question.ts";
 import { InputAction, InputShell } from "./input-shell.tsx";
 
 const PICKABLE = 9;

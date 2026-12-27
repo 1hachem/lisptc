@@ -187,6 +187,15 @@ tasks:
     desc: run the interactive REPL against a local (private) interpreter
     cmd: pnpm repl
 
+  tui:
+    desc: open the salsal tui on a project (default test/, override with PROJECT=dir), with the model keys from infisical
+    cmds:
+      - task: _infisical-run
+        vars:
+          ENV: dev
+          PATHS: "/ai"
+          CMD: 'pnpm --silent tui --project {{.PROJECT | default "test"}} {{.CLI_ARGS}}'
+
   repl:attach:
     desc: attach an interactive REPL to the shared session (spawns the server if needed)
     cmd: pnpm repl:attach

@@ -324,15 +324,79 @@ export function registerPreferences(
 		},
 	);
 
+	function* applyPreferences(rest: List): Eval {
+		const options = plistOptions(rest, SET_KEYS);
+		if (options.size === 0)
+			throw new EvalException(
+				"nothing to set, give one of :font :metadata :input :sidebar :sidebar-right :hidden :status-bar :status-bar-hidden :motion :panel-motion :trace-beside-chat :trace-link",
+				null,
+			);
+		const current = yield* settled(store.read());
+		const change: Preferences = {};
+		if (options.has("font"))
+			change.font = chosen("font", options.get("font"), host.fonts);
+		if (options.has("metadata"))
+			change.metadata = toggled(
+				"metadata",
+				options.get("metadata"),
+				current.metadata,
+			);
+		if (options.has("input"))
+			change.input = toggled("input", options.get("input"), current.input);
+		const left = current.sidebar ?? [];
+		const right = current.sidebarRight ?? [];
+		if (options.has("sidebar") || options.has("sidebar-right")) {
+			const sides = sidebarSides(
+				options.has("sidebar") ? options.get("sidebar") : null,
+				options.has("sidebar-right") ? options.get("sidebar-right") : null,
+				left,
+				right,
+			);
+			change.sidebar = sides.left;
+			change.sidebarRight = sides.right;
+		}
+		if (options.has("hidden"))
+			change.hidden = names("hidden", "sidebar entry", options.get("hidden"), [
+				...left,
+				...right,
+			]);
+		if (options.has("status-bar"))
+			change.statusBar = ordered(
+				"status-bar",
+				"status bar item",
+				options.get("status-bar"),
+				statusBarSlots(current.statusBar),
+			);
+		if (options.has("status-bar-hidden"))
+			change.statusBarHidden = names(
+				"status-bar-hidden",
+				"status bar item",
+				options.get("status-bar-hidden"),
+				statusBarSlots(current.statusBar),
+			);
+		if (options.has("motion"))
+			change.motion = chosen("motion", options.get("motion"), host.motions);
+		if (options.has("panel-motion"))
+			change.panelMotion = options.get("panel-motion") !== null;
+		if (options.has("trace-beside-chat"))
+			change.traceBesideChat = options.get("trace-beside-chat") !== null;
+		if (options.has("trace-link"))
+			change.traceLink = options.get("trace-link") !== null;
+		yield* settled(store.write(change));
+		return preferencesList({ ...current, ...change });
+	}
+
 	interp.defGen(
 		"preferences",
-		0,
-		"(preferences)",
-		'Return this workspace\'s preferences as a plist: (:font id :metadata (:id t ...) :input (:id t ...) :sidebar ("name" ...) :sidebar-right ("name" ...) :hidden ("name" ...) :status-bar ("name" ...) :status-bar-hidden ("name" ...) :motion id :panel-motion t :trace-beside-chat nil :trace-link t). Each workspace keeps its own, as it keeps its theme, and the app applies them live. The theme itself is read with (settings).',
-		z.tuple([]),
-		function* (): Eval {
-			return preferencesList(yield* settled(store.read()));
+		-1,
+		'(preferences [:font id] [:metadata (:id t ...)] [:input (:id t ...)] [:sidebar ("name" ...)] [:sidebar-right ("name" ...)] [:hidden ("name" ...)] [:status-bar ("name" ...)] [:status-bar-hidden ("name" ...)] [:motion id] [:panel-motion t] [:trace-beside-chat t] [:trace-link t])',
+		'This workspace\'s preferences, the one form preferences.ptc holds. With no keys, return them as a plist: (:font id :metadata (:id t ...) :input (:id t ...) :sidebar ("name" ...) :sidebar-right ("name" ...) :hidden ("name" ...) :status-bar ("name" ...) :status-bar-hidden ("name" ...) :motion id :panel-motion t :trace-beside-chat nil :trace-link t). With keys, change them as preferences/set does. Each workspace keeps its own, as it keeps its theme, and the app applies them live. The theme itself is read with (settings).',
+		z.tuple([zList]),
+		function* ([rest]): Eval {
+			if (rest === null) return preferencesList(yield* settled(store.read()));
+			return yield* applyPreferences(rest);
 		},
+		SET_ARGS,
 	);
 
 	interp.defGen(
@@ -342,67 +406,7 @@ export function registerPreferences(
 		"Change this workspace's preferences. Only the keys given change, and other workspaces keep theirs; a toggle not named keeps its value. The app re-renders at once. Returns the preferences after the change.",
 		z.tuple([zList]),
 		function* ([rest]): Eval {
-			const options = plistOptions(rest, SET_KEYS);
-			if (options.size === 0)
-				throw new EvalException(
-					"nothing to set, give one of :font :metadata :input :sidebar :sidebar-right :hidden :status-bar :status-bar-hidden :motion :panel-motion :trace-beside-chat :trace-link",
-					null,
-				);
-			const current = yield* settled(store.read());
-			const change: Preferences = {};
-			if (options.has("font"))
-				change.font = chosen("font", options.get("font"), host.fonts);
-			if (options.has("metadata"))
-				change.metadata = toggled(
-					"metadata",
-					options.get("metadata"),
-					current.metadata,
-				);
-			if (options.has("input"))
-				change.input = toggled("input", options.get("input"), current.input);
-			const left = current.sidebar ?? [];
-			const right = current.sidebarRight ?? [];
-			if (options.has("sidebar") || options.has("sidebar-right")) {
-				const sides = sidebarSides(
-					options.has("sidebar") ? options.get("sidebar") : null,
-					options.has("sidebar-right") ? options.get("sidebar-right") : null,
-					left,
-					right,
-				);
-				change.sidebar = sides.left;
-				change.sidebarRight = sides.right;
-			}
-			if (options.has("hidden"))
-				change.hidden = names(
-					"hidden",
-					"sidebar entry",
-					options.get("hidden"),
-					[...left, ...right],
-				);
-			if (options.has("status-bar"))
-				change.statusBar = ordered(
-					"status-bar",
-					"status bar item",
-					options.get("status-bar"),
-					statusBarSlots(current.statusBar),
-				);
-			if (options.has("status-bar-hidden"))
-				change.statusBarHidden = names(
-					"status-bar-hidden",
-					"status bar item",
-					options.get("status-bar-hidden"),
-					statusBarSlots(current.statusBar),
-				);
-			if (options.has("motion"))
-				change.motion = chosen("motion", options.get("motion"), host.motions);
-			if (options.has("panel-motion"))
-				change.panelMotion = options.get("panel-motion") !== null;
-			if (options.has("trace-beside-chat"))
-				change.traceBesideChat = options.get("trace-beside-chat") !== null;
-			if (options.has("trace-link"))
-				change.traceLink = options.get("trace-link") !== null;
-			yield* settled(store.write(change));
-			return preferencesList({ ...current, ...change });
+			return yield* applyPreferences(rest);
 		},
 		SET_ARGS,
 	);

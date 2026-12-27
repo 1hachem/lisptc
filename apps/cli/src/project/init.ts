@@ -10,6 +10,7 @@ import {
 	layoutOf,
 	STATE_DIR,
 } from "./layout.ts";
+import { moveMemoryBodiesLast } from "./memory-files.ts";
 import { DEFAULT_PREFERENCES, writePreferences } from "./preferences.ts";
 
 export class AlreadyAProject extends Error {
@@ -35,7 +36,10 @@ async function writeDefaultPreferences(layout: Layout): Promise<void> {
 }
 
 const MIGRATIONS: Readonly<Record<number, (layout: Layout) => Promise<void>>> =
-	{ 2: writeDefaultPreferences };
+	{
+		2: writeDefaultPreferences,
+		3: (layout) => moveMemoryBodiesLast(layout.memory),
+	};
 
 export async function initProject(root: string): Promise<Layout> {
 	const layout = layoutOf(root);

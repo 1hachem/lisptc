@@ -193,7 +193,7 @@ export function formsIn(
 			continue;
 		prose += text.slice(at, start);
 		at = end;
-		heads.push(...scan(source, proseIn(source)).heads);
+		heads.push(...scan(source, guessesProse ? proseIn(source) : []).heads);
 	}
 	prose += text.slice(at);
 	return {

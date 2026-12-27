@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import type { Id } from "@repo/backend/dataModel";
+import type { ViewNode } from "@repo/ui-catalog";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GenerativeUI } from "../src/components/generative-ui.tsx";
 import { postUiAction } from "../src/lib/ui-action.ts";
-import type { ViewNode } from "../src/lib/ui-node.ts";
 
 const stored = vi.hoisted(() => ({ row: undefined as unknown }));
 

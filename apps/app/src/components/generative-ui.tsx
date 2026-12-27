@@ -1,14 +1,19 @@
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@repo/backend/api";
 import type { Id } from "@repo/backend/dataModel";
-import { type PropsOf, type Tag, widgetOf } from "@repo/ui-catalog";
+import {
+	type PropsOf,
+	type Tag,
+	type ViewNode,
+	viewNode,
+	widgetOf,
+} from "@repo/ui-catalog";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { reportIssue } from "../lib/analytics.tsx";
 import { startPanelDrag } from "../lib/panel-ops.ts";
 import { usePanels } from "../lib/panels.tsx";
 import { postUiAction } from "../lib/ui-action.ts";
-import { type ViewNode, viewNode } from "../lib/ui-node.ts";
 import { Markdown } from "./markdown.tsx";
 
 type FieldValue = string | boolean;

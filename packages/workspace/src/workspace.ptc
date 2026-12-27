@@ -1,5 +1,5 @@
 WORKSPACE
 
 Workspace settings and its chats.
-settings settings/set settings/models settings/icons settings/themes chats chat/title chat/rename chat/archive chat/unarchive chat/read
+settings settings/set project settings/models settings/icons settings/themes chats chat/title chat/rename chat/archive chat/unarchive chat/read
 Title new chat once you know its topic: few words, no full stop.

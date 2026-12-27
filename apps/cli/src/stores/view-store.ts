@@ -1,27 +1,13 @@
 import { join } from "node:path";
+import { type HeldView, heldView } from "@repo/ui-catalog";
 import type { ViewStore } from "@repo/ui-extension";
-import { z } from "zod";
 import { readText, writeAtomic } from "../project/files.ts";
 import { chatPaths, keyToFile, type Layout } from "../project/layout.ts";
 
-export const viewNode = z.object({
-	tag: z.string(),
-	props: z.record(z.string(), z.json()),
-	get children() {
-		return z.array(viewNode);
-	},
-});
-
-export type ViewNode = z.infer<typeof viewNode>;
-
-const heldView = z.object({ node: viewNode, expired: z.boolean() });
-
-export type HeldView = z.infer<typeof heldView>;
-
-type Changed = (chatId: string, viewId: string) => void;
-
 export class FileViews {
-	private readonly listeners = new Set<Changed>();
+	private readonly listeners = new Set<
+		(chatId: string, viewId: string) => void
+	>();
 
 	constructor(private readonly layout: Layout) {}
 
@@ -60,7 +46,7 @@ export class FileViews {
 		};
 	}
 
-	watch(onChange: Changed): () => void {
+	watch(onChange: (chatId: string, viewId: string) => void): () => void {
 		this.listeners.add(onChange);
 		return () => this.listeners.delete(onChange);
 	}

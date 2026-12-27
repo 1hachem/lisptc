@@ -1,6 +1,7 @@
 import { convexQuery, useConvexMutation } from "@convex-dev/react-query";
 import { api } from "@repo/backend/api";
 import type { Id } from "@repo/backend/dataModel";
+import { type StreamState, shownStreamMessages } from "@repo/chat-client";
 import {
 	type ChatMessage,
 	entriesOfMessage,
@@ -43,7 +44,7 @@ import { GREETING_ID, greetingFor, rememberedGreeting } from "./greeting.ts";
 import { type QueuedMessage, useSteerQueue } from "./steer-queue.ts";
 import { type Sequenced, timelineOf } from "./timeline.ts";
 import { isFreshChat } from "./turns.ts";
-import { shownMessages, useWatch, type Watched } from "./watch.ts";
+import { useWatch } from "./watch.ts";
 
 export interface ChatSession {
 	messages: ChatMessage[];
@@ -468,7 +469,7 @@ function useTranscript(chatId: Id<"chats"> | null) {
 	const persisted = usePersisted(chatId);
 	const streamed = useMemo(
 		() =>
-			shownMessages(
+			shownStreamMessages(
 				watched,
 				persisted.map(({ message }) => message),
 			),
@@ -478,7 +479,7 @@ function useTranscript(chatId: Id<"chats"> | null) {
 	return { watched, persisted, streamed, running };
 }
 
-function watchedFailure(watched: Watched): string | undefined {
+function watchedFailure(watched: StreamState<ChatMessage>): string | undefined {
 	return watched.status === "errored" ? watched.failure : undefined;
 }
 

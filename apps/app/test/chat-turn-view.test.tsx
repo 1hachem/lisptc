@@ -1,3 +1,4 @@
+import { formatElapsed, turnTimeline } from "@repo/chat-client";
 import { type ChatMessage, LANES, type LaneId } from "@repo/components";
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -11,7 +12,6 @@ import { traceOpen } from "../src/lib/panel-ops.ts";
 import { SideTraceProvider } from "../src/lib/side-trace.tsx";
 import { TraceSourceProvider } from "../src/lib/trace-source.tsx";
 import { groupTurns, shapeTurn } from "../src/lib/turn-groups.ts";
-import { formatElapsed, turnTimeline } from "../src/lib/turn-timeline.ts";
 import { UIProvider } from "../src/lib/ui.tsx";
 
 const PROSE = "Here is your chart.";

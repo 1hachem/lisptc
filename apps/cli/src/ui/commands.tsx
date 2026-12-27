@@ -1,6 +1,5 @@
 import type { Command } from "@repo/shared/commands";
-import type { ChatRecord } from "../stores/chats.ts";
-import { since } from "../view/commands.ts";
+import { usePalette } from "./palette.tsx";
 
 const PICKER_ROWS = 10;
 
@@ -11,11 +10,12 @@ export function CommandMenu({
 	readonly commands: readonly Command[];
 	readonly selected: number;
 }) {
+	const palette = usePalette();
 	return (
 		<box
 			border
 			borderStyle="rounded"
-			borderColor="#3b4261"
+			borderColor={palette.faint}
 			style={{
 				flexDirection: "column",
 				flexShrink: 0,
@@ -24,41 +24,53 @@ export function CommandMenu({
 			}}
 		>
 			{commands.map((command, at) => (
-				<text key={command.name} fg={at === selected ? "#7aa2f7" : "#c0caf5"}>
-					{`${at === selected ? "›" : " "} ${command.name.padEnd(9)} ${command.desc}${(command.aliases ?? []).length === 0 ? "" : `  (${(command.aliases ?? []).join(", ")})`}`}
+				<text
+					key={command.name}
+					fg={at === selected ? palette.accent : palette.fg}
+				>
+					{`${at === selected ? "›" : " "} ${command.name.padEnd(13)} ${command.desc}${(command.aliases ?? []).length === 0 ? "" : `  (${(command.aliases ?? []).join(", ")})`}`}
 				</text>
 			))}
 		</box>
 	);
 }
 
-export function ChatPicker({
+export interface PickerItem {
+	readonly id: string;
+	readonly label: string;
+	readonly detail?: string;
+}
+
+export function Picker({
+	title,
 	query,
 	onQuery,
 	onPick,
-	chats,
+	items,
 	selected,
-	current,
-	now,
+	hint,
+	placeholder,
 }: {
+	readonly title: string;
 	readonly query: string;
 	readonly onQuery: (query: string) => void;
 	readonly onPick: () => void;
-	readonly chats: readonly ChatRecord[];
+	readonly items: readonly PickerItem[];
 	readonly selected: number;
-	readonly current: string;
-	readonly now: number;
+	readonly hint: string;
+	readonly placeholder: string;
 }) {
+	const palette = usePalette();
 	const first = Math.max(
 		0,
-		Math.min(selected - PICKER_ROWS + 1, chats.length - PICKER_ROWS),
+		Math.min(selected - PICKER_ROWS + 1, items.length - PICKER_ROWS),
 	);
 	return (
 		<box
-			title="resume a chat"
+			title={title}
 			border
 			borderStyle="rounded"
-			borderColor="#7aa2f7"
+			borderColor={palette.accent}
 			style={{
 				flexDirection: "column",
 				flexShrink: 0,
@@ -71,21 +83,27 @@ export function ChatPicker({
 				onInput={onQuery}
 				onSubmit={onPick}
 				focused
-				placeholder="search titles and messages"
+				placeholder={placeholder}
 			/>
-			{chats.length === 0 ? (
-				<text fg="#565f89">no chat matches</text>
+			{items.length === 0 ? (
+				<text fg={palette.dim}>nothing matches</text>
 			) : (
-				chats.slice(first, first + PICKER_ROWS).map((chat, offset) => {
+				items.slice(first, first + PICKER_ROWS).map((item, offset) => {
 					const at = first + offset;
 					return (
-						<text key={chat.id} fg={at === selected ? "#7aa2f7" : "#c0caf5"}>
-							{`${at === selected ? "›" : " "} ${chat.title}${chat.id === current ? " (open)" : ""}  ${since(chat.active, now)}`}
+						<text
+							key={item.id}
+							fg={at === selected ? palette.accent : palette.fg}
+						>
+							{`${at === selected ? "›" : " "} ${item.label}`}
+							{item.detail === undefined ? null : (
+								<span fg={palette.dim}>{`  ${item.detail}`}</span>
+							)}
 						</text>
 					);
 				})
 			)}
-			<text fg="#565f89">↑/↓ move · enter open · esc close</text>
+			<text fg={palette.dim}>{hint}</text>
 		</box>
 	);
 }

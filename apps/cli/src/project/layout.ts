@@ -5,7 +5,7 @@ export const CONFIG_FILE = "salsal.ptc";
 
 export const STATE_DIR = ".salsal";
 
-export const LAYOUT_VERSION = 2;
+export const LAYOUT_VERSION = 3;
 
 export interface Layout {
 	readonly root: string;

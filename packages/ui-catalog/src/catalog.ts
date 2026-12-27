@@ -114,3 +114,20 @@ export function widgetOf(node: {
 		? ({ tag: node.tag, props: parsed.data } as Widget)
 		: undefined;
 }
+
+export const viewNode = z.object({
+	tag: z.string(),
+	props: z.record(z.string(), z.json()),
+	get children() {
+		return z.array(viewNode);
+	},
+});
+
+export type ViewNode = z.infer<typeof viewNode>;
+
+export const heldView = z.object({
+	node: viewNode,
+	expired: z.boolean(),
+});
+
+export type HeldView = z.infer<typeof heldView>;

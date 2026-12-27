@@ -1,5 +1,13 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+	type AgentStatus,
+	agentStatus,
+	openQuestion,
+	pickStatusLine,
+	questionText,
+	type TimelineEntry,
+} from "@repo/chat-client";
+import {
 	type ChatMessage,
 	isNoteMessage,
 	isParentMessage,
@@ -29,11 +37,6 @@ import {
 	useState,
 } from "react";
 import { useStickToBottomContext } from "use-stick-to-bottom";
-import {
-	type AgentStatus,
-	agentStatus,
-	pickStatusLine,
-} from "../lib/agent-status.ts";
 import { askText } from "../lib/asks.ts";
 import { attachedTo } from "../lib/attached-files.ts";
 import {
@@ -58,7 +61,6 @@ import { useModelPicker } from "../lib/model-picker.tsx";
 import { traceOpen } from "../lib/panel-ops.ts";
 import { usePanels } from "../lib/panels.tsx";
 import { useTraceLink } from "../lib/preferences.ts";
-import { openQuestion, questionText } from "../lib/question.ts";
 import { useSideTrace } from "../lib/side-trace.tsx";
 import {
 	groupTurns,
@@ -67,7 +69,7 @@ import {
 	type Turn,
 	turnMessages,
 } from "../lib/turn-groups.ts";
-import { placeTimeline, type TimelineEntry } from "../lib/turn-timeline.ts";
+import { placeTimeline } from "../lib/turn-timeline.ts";
 import { useUI } from "../lib/ui.tsx";
 import { AgentAvatar } from "./agent-avatar.tsx";
 import { AskCard } from "./ask-card.tsx";

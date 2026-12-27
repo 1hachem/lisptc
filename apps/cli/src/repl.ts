@@ -208,6 +208,128 @@ async function attachLoop(): Promise<void> {
 	}
 }
 
+function createTerminalReader(): (prompt: string) => Promise<string | null> {
+	const CLEAR_SCREEN = "\x1b[2J\x1b[3J\x1b[H";
+	const isTTY = process.stdin.isTTY === true;
+	let rl: import("node:readline").Interface | null = null;
+	let closed = false;
+	let lastInput = "";
+	const pending: string[] = [];
+	let waiter: ((line: string | null) => void) | null = null;
+
+	const deliver = (value: string | null) => {
+		const w = waiter;
+		if (w === null) return false;
+		waiter = null;
+		w(value);
+		return true;
+	};
+
+	const ensureRl = async () => {
+		if (rl !== null) return rl;
+		const { createInterface } = await import("node:readline");
+		rl = createInterface({
+			input: process.stdin,
+			output: process.stdout,
+			terminal: isTTY,
+			historySize: 500,
+		});
+		rl.on("line", (l) => {
+			if (!deliver(l)) pending.push(l);
+		});
+		rl.on("close", () => {
+			closed = true;
+			deliver(null);
+		});
+		rl.on("SIGINT", () => {
+			write("\n");
+			deliver("");
+		});
+		return rl;
+	};
+
+	return async (prompt) => {
+		const activeRl = await ensureRl();
+		const line = await new Promise<string | null>((resolve) => {
+			if (pending.length > 0) {
+				write(prompt);
+				resolve(pending.shift() as string);
+				return;
+			}
+			if (closed) {
+				resolve(null);
+				return;
+			}
+			waiter = resolve;
+			if (isTTY) {
+				activeRl.setPrompt(prompt);
+				activeRl.prompt();
+			} else {
+				write(prompt);
+			}
+		});
+		if (line === null) return null;
+		const trimmed = line.trim();
+		if (trimmed === ":clear" || trimmed === "clear") {
+			write(CLEAR_SCREEN);
+			return "";
+		}
+		if (trimmed === ":up" || trimmed === "\x1b[A") {
+			if (!isTTY && lastInput !== "") write(`${lastInput}\n`);
+			return lastInput;
+		}
+		if (trimmed !== "") lastInput = line;
+		return line;
+	};
+}
+
+async function runReplFile(
+	repl: InteractiveRepl,
+	launchDir: string,
+	fileName: string,
+): Promise<void> {
+	const fs = (await import("node:fs")).default;
+	const path = await import("node:path");
+	const abs = path.resolve(launchDir, fileName);
+	const text = fs.readFileSync(abs, "utf8");
+	repl.interp.importStack.push(path.dirname(abs));
+	let asks: readonly Ask[];
+	try {
+		asks = await repl.step(text);
+	} finally {
+		repl.interp.importStack.pop();
+	}
+	if (asks.length > 0) {
+		const held = asks.map((ask) => ask.title).join(", ");
+		console.error(
+			`${fileName}: ${held} waits for approval, and a file cannot ask. Run it at the prompt, or allow it in the permissions config.`,
+		);
+		process.exit(1);
+	}
+}
+
+async function runReplItems(
+	repl: InteractiveRepl,
+	launchDir: string,
+	items: readonly string[],
+): Promise<void> {
+	let started = false;
+	for (const fileName of items) {
+		if (fileName === "-") {
+			if (!started) {
+				started = true;
+				await repl.readEvalPrintLoop();
+			}
+			continue;
+		}
+		if (fileName.startsWith("--")) {
+			console.error(`unknown option "${fileName}" (try --help)`);
+			process.exit(1);
+		}
+		await runReplFile(repl, launchDir, fileName);
+	}
+}
+
 export async function runRepl(args: readonly string[]): Promise<void> {
 	if (args.includes("--kill")) {
 		const i = args.indexOf("--kill");
@@ -221,81 +343,7 @@ export async function runRepl(args: readonly string[]): Promise<void> {
 		return;
 	}
 
-	const CLEAR_SCREEN = "\x1b[2J\x1b[3J\x1b[H";
-
-	const isTTY = process.stdin.isTTY === true;
-	let rl: import("node:readline").Interface | null = null;
-	let closed = false;
-	let lastInput = "";
-	const pending: string[] = [];
-	let waiter: ((line: string | null) => void) | null = null;
-
-	readLine = async (prompt) => {
-		if (rl === null) {
-			const { createInterface } = await import("node:readline");
-			rl = createInterface({
-				input: process.stdin,
-				output: process.stdout,
-				terminal: isTTY,
-				historySize: 500,
-			});
-			rl.on("line", (l) => {
-				if (waiter) {
-					const w = waiter;
-					waiter = null;
-					w(l);
-				} else {
-					pending.push(l);
-				}
-			});
-			rl.on("close", () => {
-				closed = true;
-				if (waiter) {
-					const w = waiter;
-					waiter = null;
-					w(null);
-				}
-			});
-			rl.on("SIGINT", () => {
-				write("\n");
-				if (waiter) {
-					const w = waiter;
-					waiter = null;
-					w("");
-				}
-			});
-		}
-		const line = await new Promise<string | null>((resolve) => {
-			if (pending.length > 0) {
-				write(prompt);
-				resolve(pending.shift() as string);
-				return;
-			}
-			if (closed) {
-				resolve(null);
-				return;
-			}
-			waiter = resolve;
-			if (isTTY) {
-				rl?.setPrompt(prompt);
-				rl?.prompt();
-			} else {
-				write(prompt);
-			}
-		});
-		if (line === null) return null;
-		if (line.trim() === ":clear" || line.trim() === "clear") {
-			write(CLEAR_SCREEN);
-			return "";
-		}
-		if (line.trim() === ":up" || line.trim() === "\x1b[A") {
-			if (!isTTY && lastInput !== "") write(`${lastInput}\n`);
-			return lastInput;
-		}
-		if (line.trim() !== "") lastInput = line;
-		return line;
-	};
-
+	readLine = createTerminalReader();
 	setExit(process.exit);
 
 	if (args.includes("--attach")) {
@@ -304,42 +352,9 @@ export async function runRepl(args: readonly string[]): Promise<void> {
 	}
 
 	const repl = new InteractiveRepl();
-	let started = false;
-	let fs: typeof import("node:fs") | undefined;
 	const launchDir = replEnv.INIT_CWD || process.cwd();
-	const argv = args.length > 0 ? ["", "", ...args] : ["", "", "-"];
 	try {
-		for (let i = 2; i < argv.length; i++) {
-			const fileName = argv[i];
-			if (fileName === "-") {
-				if (!started) {
-					started = true;
-					await repl.readEvalPrintLoop();
-				}
-			} else if (fileName.startsWith("--")) {
-				console.error(`unknown option "${fileName}" (try --help)`);
-				process.exit(1);
-			} else {
-				fs = fs || (await import("node:fs")).default;
-				const path = await import("node:path");
-				const abs = path.resolve(launchDir, fileName);
-				const text = fs.readFileSync(abs, "utf8");
-				repl.interp.importStack.push(path.dirname(abs));
-				let asks: readonly Ask[];
-				try {
-					asks = await repl.step(text);
-				} finally {
-					repl.interp.importStack.pop();
-				}
-				if (asks.length > 0) {
-					const held = asks.map((ask) => ask.title).join(", ");
-					console.error(
-						`${fileName}: ${held} waits for approval, and a file cannot ask. Run it at the prompt, or allow it in the permissions config.`,
-					);
-					process.exit(1);
-				}
-			}
-		}
+		await runReplItems(repl, launchDir, args.length > 0 ? args : ["-"]);
 	} catch (ex) {
 		console.log(ex);
 		process.exit(1);

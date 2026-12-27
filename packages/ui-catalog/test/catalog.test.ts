@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ACTION_PROPS, isTag, TAGS, widgetOf } from "../src/catalog.ts";
+import {
+	ACTION_PROPS,
+	heldView,
+	isTag,
+	TAGS,
+	viewNode,
+	widgetOf,
+} from "../src/catalog.ts";
 
 describe("the widget catalog", () => {
 	it("names every action prop a widget carries", () => {
@@ -36,5 +43,19 @@ describe("the widget catalog", () => {
 				props: { text: "x", folder: "downloads", name: "x" },
 			}),
 		).toBeUndefined();
+	});
+
+	it("validates nested view trees and held view envelopes", () => {
+		const tree = {
+			tag: "card",
+			props: { title: "Summary" },
+			children: [{ tag: "text", props: { text: "ready" }, children: [] }],
+		};
+		expect(viewNode.parse(tree)).toEqual(tree);
+		expect(heldView.parse({ node: tree, expired: false })).toEqual({
+			node: tree,
+			expired: false,
+		});
+		expect(viewNode.safeParse({ tag: "text", props: {} }).success).toBe(false);
 	});
 });

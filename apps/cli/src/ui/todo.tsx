@@ -1,24 +1,47 @@
-import type { Intent } from "@repo/journal-catalog/intent";
+import type { TodoSurface } from "@repo/chat-client";
+import { ProgressBar } from "./intent.tsx";
+import { usePalette } from "./palette.tsx";
 
-const BAR_WIDTH = 20;
-
-export function TodoPanel({ intent }: { readonly intent: Intent }) {
-	const todos = (intent.todos ?? []).map((todo, at) => ({
-		...todo,
-		id: `todo${at}`,
-	}));
-	const { progress } = intent;
-	if (todos.length === 0 && progress === undefined) return null;
-	const filled =
-		progress === undefined
-			? 0
-			: Math.round((progress.done / progress.total) * BAR_WIDTH);
+export function TodoPanel({
+	todos,
+	collapsed,
+}: {
+	readonly todos: TodoSurface;
+	readonly collapsed: boolean;
+}) {
+	const palette = usePalette();
+	const count = `${todos.done}/${todos.total}`;
+	if (collapsed) {
+		const next = todos.todos.find((todo) => !todo.done);
+		const summary =
+			todos.progress !== undefined
+				? `${todos.progress.done}/${todos.progress.total}${todos.progress.label === undefined ? "" : ` ${todos.progress.label}`}`
+				: next?.label;
+		return (
+			<box
+				style={{
+					flexDirection: "row",
+					flexShrink: 0,
+					paddingLeft: 1,
+					paddingRight: 1,
+				}}
+			>
+				<text fg={palette.dim}>
+					<span fg={todos.done === todos.total ? palette.ok : palette.accent}>
+						{"▸ "}
+					</span>
+					{`todo ${count}${summary === undefined ? "" : ` · ${summary}`}`}
+					<span fg={palette.faint}>{" · esc dismiss"}</span>
+				</text>
+			</box>
+		);
+	}
 	return (
 		<box
-			title="todo"
+			title={`todo · ${count}`}
 			border
 			borderStyle="rounded"
-			borderColor="#3b4261"
+			borderColor={palette.faint}
 			style={{
 				flexDirection: "column",
 				flexShrink: 0,
@@ -26,16 +49,18 @@ export function TodoPanel({ intent }: { readonly intent: Intent }) {
 				paddingRight: 1,
 			}}
 		>
-			{progress === undefined ? null : (
-				<text fg="#7aa2f7">
-					{`${"█".repeat(filled)}${"░".repeat(BAR_WIDTH - filled)} ${progress.done}/${progress.total}${progress.label === undefined ? "" : ` ${progress.label}`}`}
-				</text>
+			{todos.progress === undefined ? null : (
+				<ProgressBar progress={todos.progress} />
 			)}
-			{todos.map((todo) => (
-				<text key={todo.id} fg={todo.done ? "#565f89" : "#c0caf5"}>
-					{`${todo.done ? "☑" : "☐"} ${todo.label}`}
+			{todos.todos.map((todo) => (
+				<text key={todo.label} fg={todo.done ? palette.dim : palette.fg}>
+					<span fg={todo.done ? palette.ok : palette.dim}>
+						{todo.done ? "☑ " : "☐ "}
+					</span>
+					{todo.label}
 				</text>
 			))}
+			<text fg={palette.faint}>esc dismiss · /todo fold</text>
 		</box>
 	);
 }

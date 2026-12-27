@@ -19,6 +19,8 @@ import { memoryExtension } from "@repo/memory-extension";
 import { memoryHost } from "@repo/memory-extension/host";
 import { permissionsExtension } from "@repo/permissions-extension";
 import { permissionsHostFor } from "@repo/permissions-extension/host";
+import { preferencesExtension } from "@repo/preferences-extension";
+import { preferencesHost } from "@repo/preferences-extension/host";
 import { promisesExtension } from "@repo/promises-extension";
 import { promisesHost } from "@repo/promises-extension/host";
 import { proseExtension } from "@repo/prose-extension";
@@ -27,10 +29,30 @@ import { secretsExtension } from "@repo/secrets-extension";
 import { secretsHost } from "@repo/secrets-extension/host";
 import { semanticExtension } from "@repo/semantic-extension";
 import { semanticHost } from "@repo/semantic-extension/host";
+import { workspaceExtension } from "@repo/workspace-extension";
+import { workspaceHostFor } from "@repo/workspace-extension/host";
+import { MemoryWorkspaceStore } from "@repo/workspace-extension/ports";
+
+function workspace() {
+	return workspaceExtension(
+		workspaceHostFor({
+			store: new MemoryWorkspaceStore({
+				name: "",
+				model: "",
+				icon: "",
+				theme: "",
+			}),
+			models: [],
+			icons: [],
+			themes: [],
+		}),
+	);
+}
 
 function shared(
 	mcp: InterpExtension,
 	memory: InterpExtension,
+	settings: InterpExtension,
 ): InterpExtension[] {
 	return [
 		promisesExtension(promisesHost),
@@ -42,20 +64,31 @@ function shared(
 		semanticExtension(semanticHost),
 		compactionExtension(compactionHost),
 		memory,
+		settings,
+		preferencesExtension(preferencesHost),
 	];
 }
 
 export function docExtensions(): InterpExtension[] {
-	return shared(
-		mcpExtension(mcpHostFor({ oauth: new FileOAuthStore() })),
-		memoryExtension(memoryHost),
-	);
+	const memory = memoryExtension(memoryHost);
+	const settings = workspace();
+	return [
+		permissionsExtension(
+			permissionsHostFor({ asks: [...memory.asks, ...settings.asks] }),
+		),
+		...shared(
+			mcpExtension(mcpHostFor({ oauth: new FileOAuthStore() })),
+			memory,
+			settings,
+		),
+	];
 }
 
 export function sessionExtensions(): InterpExtension[] {
 	const memory = memoryExtension(memoryHost);
+	const settings = workspace();
 	const permissions = permissionsExtension(
-		permissionsHostFor({ asks: memory.asks }),
+		permissionsHostFor({ asks: [...memory.asks, ...settings.asks] }),
 	);
 	const mcp = mcpExtension({
 		...mcpHostFor({
@@ -67,7 +100,7 @@ export function sessionExtensions(): InterpExtension[] {
 	return [
 		permissions,
 		secretsExtension(secretsHost),
-		...shared(mcp, memory),
+		...shared(mcp, memory, settings),
 		proseExtension(proseHost),
 		diagnosticsExtension(diagnosticsHost),
 	];
